@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub struct TextBundle {
     /// Name of the world.
     pub world_name: String,
+    /// Days in a year of the world's calendar, so clients can date events from tick offsets.
+    pub days_per_year: u32,
     /// Names indexed by `NameId`.
     pub names: Vec<String>,
     /// Life stage names indexed by `StageId`.

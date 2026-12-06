@@ -4,5 +4,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod budget;
+mod host;
 
 pub use budget::WallBudget;
+pub use host::{Host, HostEvent, Persistence};
