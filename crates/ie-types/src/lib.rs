@@ -1,12 +1,14 @@
 //! Core value types: IDs, time, fixed-point numbers (docs/03 §1, §4).
 //!
 //! Pure data and arithmetic. No IO, no clock, no floats, no platform-sized integers.
+//! Randomness comes only from [`rng::stream`].
 
 // Tests may unwrap: a panic there is the failure signal.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod ids;
 mod numeric;
+pub mod rng;
 mod time;
 
 pub use ids::PersonId;

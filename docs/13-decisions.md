@@ -82,6 +82,12 @@ Format: context → decision → consequences. Add new ADRs at the end; never de
   - `SimTime` gets only `saturating_add(ticks)` and `saturating_since(earlier)`; no duration type is introduced yet.
 - **Consequences**: Months are not a duration unit (their length varies by pack). Compound durations can be added later without breaking this grammar. The pack loader (M1.3) must pass the calendar's `days_per_year`.
 
+## ADR-015: RNG streams in `ie-types` (M1.1 slice 3)
+- **Context**: `03-simulation-core.md` §5 defines `Purpose` and `stream()` using `blake3` and `ChaCha8Rng`, but `01-architecture.md` §2 lists `ie-types` dependencies as "serde, rand_chacha, libm, smallvec" (no `blake3`).
+- **Decision**: `ie_types::rng::stream` is implemented exactly as §5 describes (key = seed, purpose, entity, salt as little-endian `u64`s; ChaCha8 seed = BLAKE3 of the key), so `ie-types` depends on `blake3` and `rand_chacha` (0.10; its `rand_core` 0.10 trait `Rng` provides `next_u64`). `ie_types::rng` re-exports `ChaCha8Rng` and `Rng` so callers use the same versions. `Purpose` is `#[repr(u64)]` with explicit values 1..=10, append-only, exposed through `as_u64()`. It is not `#[non_exhaustive]`, so matches stay exhaustive in the sim.
+- **Guards**: a frozen-values test for `Purpose`, and three golden vectors (first 8 `u64` draws) that were computed by an independent Python implementation (BLAKE3 + from-scratch ChaCha8), not by the crate. They must pass unchanged on every Tier 1 OS and CPU; a change breaks every saved world.
+- **Consequences**: `docs/01` §2 should list `blake3` for `ie-types` (updated). Any upgrade of `rand_chacha` or `blake3` must keep the golden vectors passing, or go through a new ADR.
+
 ## Open questions
 
 | # | Question | Default until decided |
