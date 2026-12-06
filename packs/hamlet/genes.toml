@@ -1,0 +1,76 @@
+[genetics]
+trait_noise_sd = 60
+inbreeding_frailty_scale = 3000
+
+[[gene]]
+id = "g_strength"
+init = { dist = "normal", mean = 500, sd = 120 }
+expression = "additive"
+mutation = { rate = 0.01, sd = 40 }
+
+[[gene]]
+id = "g_cog_a"
+init = { dist = "normal", mean = 500, sd = 120 }
+expression = "additive"
+mutation = { rate = 0.01, sd = 40 }
+
+[[gene]]
+id = "g_cog_b"
+init = { dist = "normal", mean = 500, sd = 120 }
+expression = "additive"
+mutation = { rate = 0.01, sd = 40 }
+
+[[gene]]
+id = "g_drive"
+init = { dist = "normal", mean = 500, sd = 150 }
+expression = "additive"
+mutation = { rate = 0.01, sd = 50 }
+
+[[gene]]
+id = "g_social"
+init = { dist = "normal", mean = 500, sd = 150 }
+expression = "additive"
+mutation = { rate = 0.01, sd = 50 }
+
+[[gene]]
+id = "g_temper"
+init = { dist = "normal", mean = 500, sd = 130 }
+expression = "dominant_high"
+mutation = { rate = 0.01, sd = 40 }
+
+[[gene]]
+id = "g_hereditary_illness"
+init = { dist = "bernoulli", p = 0.10, high = 900, low = 100 }
+expression = "recessive_threshold"
+threshold = 800
+mutation = { rate = 0.002, sd = 0 }
+
+[[trait_mapping]]
+trait = "strength"
+genes = [["g_strength", 1.0]]
+heritability = 0.5
+
+[[trait_mapping]]
+trait = "intelligence"
+genes = [["g_cog_a", 0.5], ["g_cog_b", 0.5]]
+heritability = 0.5
+
+[[trait_mapping]]
+trait = "ambition"
+genes = [["g_drive", 1.0]]
+heritability = 0.4
+
+[[trait_mapping]]
+trait = "sociability"
+genes = [["g_social", 1.0]]
+heritability = 0.4
+
+[[trait_mapping]]
+trait = "courage"
+genes = [["g_temper", 1.0]]
+heritability = 0.4
+
+[[trait_mapping]]
+trait = "piety"
+genes = [["g_social", 0.7], ["g_cog_b", 0.3]]
+heritability = 0.3

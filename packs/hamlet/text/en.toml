@@ -1,0 +1,23 @@
+"text.pack.hamlet.name" = "Hamlet"
+"text.world.name" = "Hamlet of Sukamaju"
+
+"text.location.square" = "Village square"
+"text.location.fields" = "Fields"
+"text.location.market" = "Market"
+"text.location.temple" = "Temple"
+"text.location.well" = "Well"
+
+"text.gene.g_strength" = "strength gene"
+"text.gene.g_cog_a" = "cognition gene A"
+"text.gene.g_cog_b" = "cognition gene B"
+"text.gene.g_drive" = "drive gene"
+"text.gene.g_social" = "social gene"
+"text.gene.g_temper" = "temper gene"
+"text.gene.g_hereditary_illness" = "hereditary illness gene"
+
+"text.trait.strength" = "strength"
+"text.trait.intelligence" = "intelligence"
+"text.trait.ambition" = "ambition"
+"text.trait.sociability" = "sociability"
+"text.trait.courage" = "courage"
+"text.trait.piety" = "piety"

@@ -1,0 +1,20 @@
+given_male = [
+  "Louis", "Charles", "Henri", "Armand", "Pierre", "Jean", "Étienne", "Gaston", "Alexandre", "Nikolai",
+  "Dmitri", "Pyotr", "Ivan", "Mikhail", "Franz", "Karl", "Friedrich", "Wilhelm", "Maximilian", "Joseph",
+  "Ferdinand", "Johann", "George", "Edward", "William", "Arthur", "Henry", "Charles", "Carlos", "Diego",
+  "Fernando", "Alessandro", "Giovanni", "Stanisław", "Józef", "Tadeusz", "Casimir", "Leopold", "Klemens", "Gebhard",
+]
+given_female = [
+  "Marie", "Joséphine", "Hortense", "Caroline", "Pauline", "Élisabeth", "Charlotte", "Louise", "Adèle", "Sophie",
+  "Natalia", "Ekaterina", "Anna", "Olga", "Maria", "Theresia", "Amalie", "Wilhelmine", "Auguste", "Friederike",
+  "Georgiana", "Emma", "Harriet", "Anne", "Isabella", "Dolores", "Carmen", "Beatrice", "Lucia", "Zofia",
+  "Katarzyna", "Barbara", "Henriette", "Clementine", "Eugénie", "Victoire", "Aglaé", "Matilda", "Therese", "Rosalie",
+]
+family = [
+  "de Montmorency", "de Noailles", "de Talleyrand", "de Rohan", "de Ségur", "de Castellane", "de Lauriston", "de Caulaincourt",
+  "Esterházy", "Metternich", "Schwarzenberg", "Liechtenstein", "Lobkowitz", "Kinsky", "Starhemberg", "Auersperg",
+  "Bagration", "Dolgorukov", "Golitsyn", "Orlov", "Rostopchin", "Kutuzov", "Volkonsky", "Obolensky",
+  "von Blücher", "von Hardenberg", "von Stein", "von Clausewitz", "von Bülow", "von Gneisenau", "von Humboldt",
+  "Cavendish", "Russell", "Spencer", "Percy", "Grenville", "Wellesley", "Fitzroy", "Stanhope",
+  "Medina Sidonia", "Osuna", "Alba", "Infantado", "Colonna", "Orsini", "Radziwiłł", "Czartoryski", "Potocki", "Lubomirski",
+]

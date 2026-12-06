@@ -6,3 +6,4 @@
 .idea/
 .vscode/
 *.swp
+!/crates/ie-persist/tests/fixtures/*.iesave

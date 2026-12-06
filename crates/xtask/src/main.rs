@@ -151,7 +151,7 @@ fn ci() -> Result<(), String> {
         )?;
     } else {
         eprintln!("cargo-nextest not found, falling back to cargo test");
-        run("cargo", &["test", "--workspace"])?;
+        run("cargo", &["test", "--workspace", "--release"])?;
     }
     check_layering()?;
     println!("\nci OK");

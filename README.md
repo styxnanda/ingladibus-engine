@@ -16,17 +16,17 @@ Ingladibus Engine is a genre-agnostic game engine for sandbox games at a maximum
 
 ## Status
 
-**Pre-alpha, version 0.0.0. Not usable yet.**
+**Pre-alpha, version 0.0.0. A playable hamlet demo exists; everything else is still ahead.**
 
 Ingladibus Engine is built in three stages (MVP1 to MVP3, 23 milestones in all). Version 1.0.0 is the 1.0-candidate polish at the end of the third stage.
 
 | Stage | Milestones | State |
 |---|---|---|
-| MVP1 | M1.1 to M1.6 | M1.1 (workspace and foundations) is written and passes locally; its first run on the CI runners is still to come. M1.2 to M1.6 are not started. |
+| MVP1 | M1.1 to M1.6 | Built: a 50-person hamlet lives, pairs, reproduces and dies for 300+ years in a terminal UI, with save, load and replay. Awaiting playtest. |
 | MVP2 | M2.1 to M2.8 | Not started |
 | MVP3 | M3.1 to M3.9 | Not started |
 
-Roughly 1 of 23 milestones is done. The detailed plan is in [docs/14-roadmap.md](docs/14-roadmap.md) and the current slice is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
+Roughly 6 of 23 milestones are built. The detailed plan is in [docs/14-roadmap.md](docs/14-roadmap.md) and the current slice is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Build guide
 
@@ -50,7 +50,14 @@ cargo build --workspace
 cargo xtask ci
 ```
 
-`cargo xtask ci` runs the format check, clippy with warnings denied, the tests and the dependency-layering check. It behaves the same on every OS. The `ie` command-line binary exists but does nothing yet.
+`cargo xtask ci` runs the format check, clippy with warnings denied, the tests and the dependency-layering check. It behaves the same on every OS. 
+### Try the hamlet
+
+```bash
+cargo run --release -p ie-cli -- play --pack packs/hamlet --seed 42
+```
+
+`Space` pauses, `1` to `5` set the speed, `/` searches, `Enter` opens the family tree, `?` shows help and `q` quits. For a run without a UI: `cargo run --release -p ie-cli -- headless --years 300 --report out/run.csv`.
 
 ## Contributing
 

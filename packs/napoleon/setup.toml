@@ -1,0 +1,10 @@
+name = "text.world.name"
+# The simulation starts in this calendar year; founders were born before it.
+start_year = 1805
+
+[founders]
+count = 160
+min_age = "16y"
+max_age = "55y"
+households = 40
+money = 5000

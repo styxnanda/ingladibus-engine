@@ -1,0 +1,62 @@
+# Engine-level defaults. Packs may replace the [mortality], [fertility] and [courtship]
+# sections wholesale, and may add or `override` stages.
+
+[[stage]]
+id = "infant"
+from_age = "0y"
+
+[[stage]]
+id = "child"
+from_age = "3y"
+
+[[stage]]
+id = "youth"
+from_age = "13y"
+
+[[stage]]
+id = "adult"
+from_age = "16y"
+can_court = true
+can_work = true
+coming_of_age = true
+
+[[stage]]
+id = "elder"
+from_age = "60y"
+can_court = true
+can_work = true
+
+[mortality]
+gompertz_a = 0.00005
+gompertz_b = 0.085
+makeham_c = 0.002
+infant_extra = { until = "5y", rate = 0.03 }
+max_age = "110y"
+low_health_mult = 3.0
+frailty_mult = 1.0
+childbirth_risk = 0.01
+
+[fertility]
+# Probability of conception per check, by the mother's age (piecewise linear).
+curve = [["16y", 0.15], ["25y", 0.20], ["35y", 0.12], ["40y", 0.05], ["45y", 0.0]]
+check_interval = "30d"
+pregnancy_duration = "270d"
+twins_chance = 0.012
+postpartum = "365d"
+ideal_family_size = 5
+over_ideal_factor = 0.3
+carrying_capacity = 400
+
+[courtship]
+interval = "30d"
+preferred_age_diff = 2
+age_penalty_per_year = 60
+weight_age = 400
+weight_traits = 600
+min_attraction = 350
+success = 0.5
+top_k = 3
+taboo_kinship = 0.0625
+kinship_depth = 6
+remarry_delay = "1y"
+residence = "patrilocal"

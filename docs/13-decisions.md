@@ -97,6 +97,23 @@ Format: context → decision → consequences. Add new ADRs at the end; never de
   - CI (`.github/workflows/ci.yml`): fmt + clippy once on Ubuntu; tests with `cargo nextest --release` on `windows-latest`, `ubuntu-latest`, `macos-latest` (arm64) and `macos-26-intel`; `check-layering`; `cargo deny`. Tool versions and action tags are pinned. Pack validation, `cargo doc` and the cross-OS save job (docs/12 §5 items 3, 6, 7) wait for the code they exercise (M1.3, M1.5).
 - **Consequences**: `docs/01` §2 lists the new `ie-types` dependencies. The first push is the first time the golden RNG vectors and path layouts run on Windows, Linux and Intel macOS.
 
+## ADR-017: MVP1 design deviations (M1.2 to M1.6)
+
+- **Status**: accepted (owner asked for MVP1 in one go; deviations are the simplest thing that meets the milestone gates).
+- **Decisions**:
+  - Persons live in `BTreeMap<PersonId, Person>`, not `hecs`. Iteration order is the id order, which is deterministic. The ECS can come back when systems need component queries (MVP2).
+  - The world starts at `setup.start_year` (hamlet: year 51), so founders can be born at non-negative times.
+  - Death times are sampled once from the Gompertz-Makeham hazard (inverse transform, 64-step bisection, `libm` only) and scheduled as one `HealthCheck`; nothing polls per tick.
+  - Courtship and conception events carry a "due" time on the person; an event whose time no longer matches is stale and ignored. This stands in for cancellation tokens.
+  - Population is held near `carrying_capacity` by scaling conception probability, not by a separate cull.
+  - Kinship is the recursive kinship coefficient on the younger id, fixed-point (65536 = 1.0), depth from the pack; marriages above `taboo_kinship` are refused.
+  - Hamlet overrides mortality, fertility and `ideal_family_size` in its own `lifecycle.toml` to land in the docs/05 §7 bands.
+  - `ie-protocol` carries ids only; `TextBundle` (built by `ie-cli` from the pack) carries all display text, including `days_per_year` so the TUI can date events.
+  - The TUI search is client-side over the `People` view (`include_dead` while a filter is active).
+  - Persistence: `world.iesave` is the latest snapshot (header + zstd(postcard)); `world.db` holds `events`, `event_participants` and the command `commands` journal, written by a batching thread. On load the database is trimmed to the snapshot (events with `id >= next_event`, commands after `now`). No separate `persons_hist` table yet: dead persons are compact records inside the snapshot (about 160 KB at 300 years, 14 MB resident), so compaction is deferred until it matters.
+  - `ie replay --verify` rebuilds the world from the seed and compares the state hash; it is exact because MVP1 commands never change world state.
+- **Consequences**: golden hashes `hamlet_seed{1,2}_50y.hash` and `hamlet_seed1_y60.iesave` are the first ones. The hamlet pack changed once after they were first generated (founders are now dealt into mixed-sex households so households do not collapse), which is why hashes were regenerated before the first commit of the fixture.
+
 ## Open questions
 
 | # | Question | Default until decided |

@@ -6,6 +6,22 @@ use serde::{Deserialize, Serialize};
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize, Deserialize)]
 pub struct PersonId(pub u64);
 
+/// Index of a name in the pack's name table. Text is resolved by clients.
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize, Deserialize)]
+pub struct NameId(pub u32);
+
+/// Index of a location in the pack's location table (sorted by content ID).
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize, Deserialize)]
+pub struct LocationId(pub u16);
+
+/// Index of a life stage in the pack's stage table (ordered by starting age).
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize, Deserialize)]
+pub struct StageId(pub u8);
+
+/// Stable, monotonic identifier of a household. Never reused.
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize, Deserialize)]
+pub struct HouseholdId(pub u32);
+
 #[cfg(test)]
 mod tests {
     use super::*;
