@@ -1,1 +1,14 @@
-//! Core value types: IDs, time, fixed-point numbers, RNG streams (docs/03).
+//! Core value types: IDs, time, fixed-point numbers (docs/03 §1, §4).
+//!
+//! Pure data and arithmetic. No IO, no clock, no floats, no platform-sized integers.
+
+// Tests may unwrap: a panic there is the failure signal.
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+mod ids;
+mod numeric;
+mod time;
+
+pub use ids::PersonId;
+pub use numeric::{Money, OutOfRange, Permille, SPermille};
+pub use time::{DAY, DEFAULT_DAYS_PER_YEAR, DurationError, HOUR, MINUTE, SimTime, parse_duration};

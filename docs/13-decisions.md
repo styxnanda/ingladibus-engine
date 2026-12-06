@@ -73,6 +73,15 @@ Format: context → decision → consequences. Add new ADRs at the end; never de
 - `HashSet` is banned in `ie-sim` alongside `HashMap` (CLAUDE.md determinism rule); `rand::rng` is banned alongside `rand::thread_rng` (renamed in rand 0.9).
 - Pack validation in `cargo xtask ci` (16 §9) is deferred to M1.3, when packs exist.
 
+## ADR-014: Duration parsing and numeric newtypes (M1.1 slice 2)
+- **Context**: `03-simulation-core.md` §1 says durations like `"2y"` are parsed into ticks at pack load, but a year is pack-defined (360 days by default), so the parser cannot know it alone. §4 shows `Permille(pub u16)`, which would allow out-of-range values.
+- **Decision**:
+  - `ie_types::parse_duration(s, days_per_year) -> Result<u64, DurationError>`: the caller passes the pack calendar's year length; `ie-types` has no built-in calendar. `DEFAULT_DAYS_PER_YEAR = 360` is a constant for callers and tests. `days_per_year == 0` is an error. Grammar: ASCII digits plus exactly one of `m`, `h`, `d`, `y` (lowercase, no sign, spaces, decimals or compound forms like `1y6d`). Result is plain `u64` ticks, checked for overflow.
+  - `Permille` and `SPermille` have private fields. `new` clamps; `TryFrom` and serde deserialization **reject** out-of-range values with `OutOfRange` (saves and packs are untrusted input, CLAUDE.md), rather than clamping silently.
+  - `Money(pub i64)` and `PersonId(pub u64)` keep public fields; all `Money` arithmetic (including `+`, `-`, unary `-`) saturates.
+  - `SimTime` gets only `saturating_add(ticks)` and `saturating_since(earlier)`; no duration type is introduced yet.
+- **Consequences**: Months are not a duration unit (their length varies by pack). Compound durations can be added later without breaking this grammar. The pack loader (M1.3) must pass the calendar's `days_per_year`.
+
 ## Open questions
 
 | # | Question | Default until decided |
@@ -88,3 +97,4 @@ Format: context → decision → consequences. Add new ADRs at the end; never de
 | Q9 | One player report with a chapter per protagonist, or a separate report per protagonist? | One report, chapters (15 §2) |
 | Q10 | Counterfactual baselines: default count and when to run? | 5 runs, on for final reports, off for provisional (15 §6.3) |
 | Q11 | PDF engine: Typst library, Typst CLI, or `genpdf`? | Typst library behind a `PdfBackend` trait; decide at M3.8 |
+| Q12 | Durations are `SimTime` in docs/07 §Edge and `SimDuration` in docs/09 (`StepFor`), while ADR-014 parses to plain `u64` ticks. Introduce a `SimDuration` newtype? | Plain `u64` ticks until the scheduler (M1.2) or protocol (M1.4) needs one |
