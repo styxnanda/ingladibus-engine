@@ -1,0 +1,27 @@
+"text.pack.napoleon.name" = "Napoleonic Europe"
+"text.world.name" = "Europe under Napoleon, 1805"
+
+
+"text.gene.g_strength" = "strength gene"
+"text.gene.g_cog_a" = "cognition gene A"
+"text.gene.g_cog_b" = "cognition gene B"
+"text.gene.g_drive" = "drive gene"
+"text.gene.g_social" = "social gene"
+"text.gene.g_temper" = "temper gene"
+"text.gene.g_hereditary_illness" = "hereditary illness gene"
+
+"text.trait.strength" = "strength"
+"text.trait.intelligence" = "intelligence"
+"text.trait.ambition" = "ambition"
+"text.trait.sociability" = "sociability"
+"text.trait.courage" = "courage"
+"text.trait.piety" = "piety"
+
+"text.location.paris" = "Paris"
+"text.location.vienna" = "Vienna"
+"text.location.petersburg" = "St Petersburg"
+"text.location.london" = "London"
+"text.location.berlin" = "Berlin"
+"text.location.madrid" = "Madrid"
+"text.location.rome" = "Rome"
+"text.location.warsaw" = "Warsaw"

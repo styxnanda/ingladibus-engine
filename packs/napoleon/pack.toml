@@ -1,0 +1,7 @@
+id = "napoleon"
+name = "text.pack.napoleon.name"
+version = "0.1.0"
+engine = ">=0.0.0, <1.0.0"
+depends = ["base"]
+load_order = 10
+seed_setup = "setup.toml"
