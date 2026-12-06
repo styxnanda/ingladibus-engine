@@ -1,0 +1,8 @@
+/target
+.DS_Store
+*.iesave
+/out
+/saves
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,22 @@
+[package]
+name = "ie-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ie"
+path = "src/main.rs"
+
+[dependencies]
+ie-types.workspace = true
+ie-content.workspace = true
+ie-protocol.workspace = true
+ie-host.workspace = true
+ie-tui.workspace = true
+
+[lints]
+workspace = true

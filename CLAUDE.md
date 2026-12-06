@@ -69,3 +69,12 @@ cargo run -p ie-cli --release -- headless --pack packs/hamlet --seed 42 --years 
 cargo run -p ie-cli -- validate --pack packs/hamlet               # content validation
 cargo run -p ie-cli -- replay --save saves\world.iesave --to-year 120 --verify
 ```
+
+## Pacing rules
+
+- At session start, read docs/PROGRESS.md and work only on the slice marked "next".
+- Do one slice per session. When its checks pass: update docs/PROGRESS.md, commit,
+  summarize, and stop. Never continue into the next slice unprompted.
+- If a slice needs more than ~10 files or ~500 lines of new code, stop and propose a split.
+- If the docs are ambiguous or contradict each other, ask; record the answer in
+  docs/13-decisions.md.

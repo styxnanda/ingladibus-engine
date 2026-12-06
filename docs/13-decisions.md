@@ -63,6 +63,40 @@ Format: context → decision → consequences. Add new ADRs at the end; never de
 - **Decision**: Tier 1 targets are Windows x64, macOS arm64 and x64, Linux x64. Determinism (golden hashes, replay, reports) is required to match across all of them. This replaces the earlier "ARM best effort" stance, because Apple Silicon is ARM. Float use is restricted to IEEE-exact operations plus `libm`; automation is a Rust `xtask` crate; default packs are embedded in the binary.
 - **Consequences**: A C toolchain is needed to build (SQLite and zstd compile C). CI matrix is larger. Terminal UI is limited to 16 ANSI colors, Unicode box drawing and shortcut-free key rules. Code signing is deferred.
 
+## ADR-013: `ie-sim` depends on `ie-protocol`
+- **Context**: `01-architecture.md` §4 gives `Simulation::apply(&protocol::Command)`, `drain_events() -> Vec<protocol::DomainEvent>` and `build_view(...) -> protocol::View`, but §2 listed `ie-sim` as depending only on `ie-types` and `ie-content`.
+- **Decision**: `ie-sim` depends on `ie-types`, `ie-content` and `ie-protocol`. No cycle: `ie-protocol` depends only on `ie-types` and `serde`.
+- **Consequences**: The simulation speaks protocol types directly; no translation layer in `ie-host`. `cargo xtask check-layering` still forbids `ie-protocol -> ie-sim`.
+
+### Slice 1 clarifications (M1.1)
+- Toolchain is pinned to an exact stable release (1.100.1), following `02-tech-stack.md`.
+- `HashSet` is banned in `ie-sim` alongside `HashMap` (CLAUDE.md determinism rule); `rand::rng` is banned alongside `rand::thread_rng` (renamed in rand 0.9).
+- Pack validation in `cargo xtask ci` (16 §9) is deferred to M1.3, when packs exist.
+
+## ADR-014: Duration parsing and numeric newtypes (M1.1 slice 2)
+- **Context**: `03-simulation-core.md` §1 says durations like `"2y"` are parsed into ticks at pack load, but a year is pack-defined (360 days by default), so the parser cannot know it alone. §4 shows `Permille(pub u16)`, which would allow out-of-range values.
+- **Decision**:
+  - `ie_types::parse_duration(s, days_per_year) -> Result<u64, DurationError>`: the caller passes the pack calendar's year length; `ie-types` has no built-in calendar. `DEFAULT_DAYS_PER_YEAR = 360` is a constant for callers and tests. `days_per_year == 0` is an error. Grammar: ASCII digits plus exactly one of `m`, `h`, `d`, `y` (lowercase, no sign, spaces, decimals or compound forms like `1y6d`). Result is plain `u64` ticks, checked for overflow.
+  - `Permille` and `SPermille` have private fields. `new` clamps; `TryFrom` and serde deserialization **reject** out-of-range values with `OutOfRange` (saves and packs are untrusted input, CLAUDE.md), rather than clamping silently.
+  - `Money(pub i64)` and `PersonId(pub u64)` keep public fields; all `Money` arithmetic (including `+`, `-`, unary `-`) saturates.
+  - `SimTime` gets only `saturating_add(ticks)` and `saturating_since(earlier)`; no duration type is introduced yet.
+- **Consequences**: Months are not a duration unit (their length varies by pack). Compound durations can be added later without breaking this grammar. The pack loader (M1.3) must pass the calendar's `days_per_year`.
+
+## ADR-015: RNG streams in `ie-types` (M1.1 slice 3)
+- **Context**: `03-simulation-core.md` §5 defines `Purpose` and `stream()` using `blake3` and `ChaCha8Rng`, but `01-architecture.md` §2 lists `ie-types` dependencies as "serde, rand_chacha, libm, smallvec" (no `blake3`).
+- **Decision**: `ie_types::rng::stream` is implemented exactly as §5 describes (key = seed, purpose, entity, salt as little-endian `u64`s; ChaCha8 seed = BLAKE3 of the key), so `ie-types` depends on `blake3` and `rand_chacha` (0.10; its `rand_core` 0.10 trait `Rng` provides `next_u64`). `ie_types::rng` re-exports `ChaCha8Rng` and `Rng` so callers use the same versions. `Purpose` is `#[repr(u64)]` with explicit values 1..=10, append-only, exposed through `as_u64()`. It is not `#[non_exhaustive]`, so matches stay exhaustive in the sim.
+- **Guards**: a frozen-values test for `Purpose`, and three golden vectors (first 8 `u64` draws) that were computed by an independent Python implementation (BLAKE3 + from-scratch ChaCha8), not by the crate. They must pass unchanged on every Tier 1 OS and CPU; a change breaks every saved world.
+- **Consequences**: `docs/01` §2 should list `blake3` for `ie-types` (updated). Any upgrade of `rand_chacha` or `blake3` must keep the golden vectors passing, or go through a new ADR.
+
+## ADR-016: File names, OS paths and CI (M1.1 slice 4)
+- **Context**: docs/16 §5 specifies `sanitize_filename()` and per-OS directories; docs/12 §5 and docs/16 §8 specify CI. `directories` (named in docs/02) depends on `dirs-sys` -> `option-ext`, which is MPL-2.0 and not in the license allow-list.
+- **Decision**:
+  - `ie_types::sanitize_filename` follows docs/16 §5 (NFC, `_` for `< > : " / \ | ? *` and control characters, strip trailing dots/spaces, Windows reserved names, 80 characters on a grapheme boundary, `unnamed` if empty). Reserved names get a `_` prefix. Additions beyond the doc: a 200-byte cap (80 emoji would exceed the 255-byte file-name limit), and `CONIN$`, `CONOUT$` and the superscript digits (`COM¹`...) are reserved too. It sanitizes a stem; `unique_filename(stem, ext, exists)` adds the extension and a `-N` collision suffix counted inside the 80-character limit. IO stays with the caller (the `exists` closure).
+  - `ie_types::paths::ie_paths(cli_home)` resolves `--home`, then `IE_HOME`, then the docs/16 §5 OS table (`directories`; macOS logs under `~/Library/Logs`, Linux logs under the XDG state dir). Under an explicit home the layout is `<home>/{data,config,logs}`. `ie-sim` bans these functions in `clippy.toml`.
+  - `option-ext` (MPL-2.0, used unmodified) is allowed by a `cargo-deny` exception for that one crate. MPL-2.0 is not in the global allow-list.
+  - CI (`.github/workflows/ci.yml`): fmt + clippy once on Ubuntu; tests with `cargo nextest --release` on `windows-latest`, `ubuntu-latest`, `macos-latest` (arm64) and `macos-26-intel`; `check-layering`; `cargo deny`. Tool versions and action tags are pinned. Pack validation, `cargo doc` and the cross-OS save job (docs/12 §5 items 3, 6, 7) wait for the code they exercise (M1.3, M1.5).
+- **Consequences**: `docs/01` §2 lists the new `ie-types` dependencies. The first push is the first time the golden RNG vectors and path layouts run on Windows, Linux and Intel macOS.
+
 ## Open questions
 
 | # | Question | Default until decided |
@@ -78,3 +112,4 @@ Format: context → decision → consequences. Add new ADRs at the end; never de
 | Q9 | One player report with a chapter per protagonist, or a separate report per protagonist? | One report, chapters (15 §2) |
 | Q10 | Counterfactual baselines: default count and when to run? | 5 runs, on for final reports, off for provisional (15 §6.3) |
 | Q11 | PDF engine: Typst library, Typst CLI, or `genpdf`? | Typst library behind a `PdfBackend` trait; decide at M3.8 |
+| Q12 | Durations are `SimTime` in docs/07 §Edge and `SimDuration` in docs/09 (`StepFor`), while ADR-014 parses to plain `u64` ticks. Introduce a `SimDuration` newtype? | Plain `u64` ticks until the scheduler (M1.2) or protocol (M1.4) needs one |
