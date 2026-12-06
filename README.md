@@ -1,41 +1,71 @@
-# Ingladibus Engine (IE)
+<div align="center">
 
-Ingladibus Engine is a deterministic, genre-agnostic **life-simulation engine** written in Rust. It simulates a world of autonomous people who live their own lives: they work, befriend, compete, pair up, raise children and die. Their children carry both genes and learned *life strategies* forward, generation after generation, until the player pauses or stops the world.
+# Ingladibus Engine
 
-The first client is a terminal (DOS-style) UI. IE builds and runs on Windows, macOS and Linux, and saves are portable between them. The core never knows how it is displayed, so a graphical client (Bevy, Godot, Unity) can be added later without rewriting the engine.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-orange.svg)
+![Rust 1.100.1](https://img.shields.io/badge/rust-1.100.1-informational.svg)
 
-## What makes IE different
+[⭐ Star the project](https://github.com/styxnanda/ingladibus-engine)
 
-1. **Strategies evolve, not just genes.** Every person carries a *strategy genome* (how they weigh wealth, family, status, safety, risk...). Children inherit it from their parents and culture, and adults copy strategies from people who succeed. Dynasties develop recognizable playbooks that nobody scripted.
-2. **Every decision is explainable.** A "Why?" inspector shows the scored options behind any NPC's choice.
-3. **History can be branched.** Because the simulation is fully deterministic, the player can fork the timeline at any past moment ("what if she never left the village?") and compare outcomes.
-4. **Any genre, same engine.** Medieval village, modern city and sci-fi colony are data packs, not code forks.
-5. **Runs forever, cheaply.** Discrete-event scheduling, lazy needs and history compaction keep centuries of simulation fast and bounded in memory.
-6. **Tales.** Every playthrough can produce two auto-written reports: the world's chronology, and the player's life story with a measured impact and legacy (including a counterfactual "world without your choices" comparison) and a documentary-style title earned by that impact.
+</div>
 
-## Documentation map
+---
 
-| File | Contents |
-|---|---|
-| [CLAUDE.md](CLAUDE.md) | Rules and workflow for AI assistants building IE. **Read first if you are an AI.** |
-| [docs/00-vision.md](docs/00-vision.md) | Vision, pillars, non-goals, glossary |
-| [docs/01-architecture.md](docs/01-architecture.md) | Layering, crate layout, dependency rules, threading model |
-| [docs/02-tech-stack.md](docs/02-tech-stack.md) | Toolchain, crates and why, dev environment (Windows) |
-| [docs/03-simulation-core.md](docs/03-simulation-core.md) | Time, event queue, ECS, IDs, RNG, determinism rules |
-| [docs/04-agents-and-ai.md](docs/04-agents-and-ai.md) | Traits, needs, utility AI, goals, memory, beliefs, explainability |
-| [docs/05-lifecycle-and-genetics.md](docs/05-lifecycle-and-genetics.md) | Aging, mortality, courtship, reproduction, genetics, kinship |
-| [docs/06-culture-and-strategy-evolution.md](docs/06-culture-and-strategy-evolution.md) | Strategy genome, dual inheritance, social learning (the core differentiator) |
-| [docs/07-world-and-society.md](docs/07-world-and-society.md) | Locations, relationships, households, factions, economy |
-| [docs/08-content-and-scenarios.md](docs/08-content-and-scenarios.md) | Data packs, schemas, expression DSL, storylets, director, scripting |
-| [docs/09-protocol-and-clients.md](docs/09-protocol-and-clients.md) | Queries, commands, events, views, TUI design, future graphics clients |
-| [docs/10-persistence-and-replay.md](docs/10-persistence-and-replay.md) | Saves, command journal, event log, replay, timeline branching |
-| [docs/11-performance-and-scaling.md](docs/11-performance-and-scaling.md) | Budgets, memory layout, parallelism, level of detail, history compaction |
-| [docs/12-testing-and-tooling.md](docs/12-testing-and-tooling.md) | Test strategy, determinism tests, soak tests, fuzzing, CI |
-| [docs/13-decisions.md](docs/13-decisions.md) | Architecture decision records (ADRs) and open questions |
-| [docs/14-roadmap.md](docs/14-roadmap.md) | MVP1 → MVP3 with milestones and acceptance criteria |
-| [docs/15-tales.md](docs/15-tales.md) | Tales: world report and player report, tiers and titles, impact and counterfactual measurement, Markdown/PDF output |
-| [docs/16-cross-platform.md](docs/16-cross-platform.md) | Windows/macOS/Linux support matrix, build prerequisites, cross-OS determinism, terminal and path rules |
+Ingladibus Engine is a genre-agnostic game engine for sandbox games at a maximum extent of freedom. It's designed to build a game that is free and open, leaving space in the imagination. Suited for games that allows you to be anyone in any world and in any time period.
 
 ## Status
 
-Planning. Nothing is implemented yet. Start at **MVP1, milestone M1.1** in [docs/14-roadmap.md](docs/14-roadmap.md).
+**Pre-alpha, version 0.0.0. Not usable yet.**
+
+Ingladibus Engine is built in three stages (MVP1 to MVP3, 23 milestones in all). Version 1.0.0 is the 1.0-candidate polish at the end of the third stage.
+
+| Stage | Milestones | State |
+|---|---|---|
+| MVP1 | M1.1 to M1.6 | M1.1 (workspace and foundations) is written and passes locally; its first run on the CI runners is still to come. M1.2 to M1.6 are not started. |
+| MVP2 | M2.1 to M2.8 | Not started |
+| MVP3 | M3.1 to M3.9 | Not started |
+
+Roughly 1 of 23 milestones is done. The detailed plan is in [docs/14-roadmap.md](docs/14-roadmap.md) and the current slice is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Build guide
+
+Ingladibus Engine is written in Rust and builds on Windows, macOS and Linux.
+
+### Prerequisites
+
+1. Install [rustup](https://rustup.rs). The repository pins Rust 1.100.1 in `rust-toolchain.toml`, and rustup installs it for you.
+2. Install a C toolchain, which some dependencies need:
+   - **Windows:** Visual Studio Build Tools with the C++ workload.
+   - **macOS:** `xcode-select --install`
+   - **Linux (Debian/Ubuntu):** `sudo apt install build-essential pkg-config`
+3. Optional, for the full check suite: `cargo install --locked cargo-nextest cargo-deny`
+
+### Build and test
+
+```bash
+git clone git@github.com:styxnanda/ingladibus-engine.git
+cd ingladibus-engine
+cargo build --workspace
+cargo xtask ci
+```
+
+`cargo xtask ci` runs the format check, clippy with warnings denied, the tests and the dependency-layering check. It behaves the same on every OS. The `ie` command-line binary exists but does nothing yet.
+
+## Contributing
+
+Contributions are welcome, and by contributing you agree they are licensed under the [MIT License](LICENSE).
+
+1. Read [CLAUDE.md](CLAUDE.md). It holds the project rules: crate layering, determinism and cross-platform requirements.
+2. Check [docs/PROGRESS.md](docs/PROGRESS.md) for the slice being worked on, and open an issue before starting anything larger.
+3. Branch from `develop`, keep changes small, and make sure `cargo xtask ci` passes before you push.
+4. Write commit messages as `area: short summary`, for example `sim: lazy need evaluation`.
+5. Open a pull request against `develop`. `main` only receives merges from `develop`.
+
+## AI usage
+
+In the spirit of freedom and sandbox, go wild with AI so we can build this dream engine together. But you're still responsible for the things you spew.
+
+## License
+
+Released under the [MIT License](LICENSE).
