@@ -1,0 +1,80 @@
+# 13 — Architecture decision records (ADRs) and open questions
+
+Format: context → decision → consequences. Add new ADRs at the end; never delete, mark superseded instead.
+
+## ADR-001: Rust for the core
+- **Context**: Long-running simulation with many agents; memory and CPU efficiency matter; multithreading must be safe.
+- **Decision**: Rust (stable, edition 2024) for all engine crates.
+- **Consequences**: Strong safety and performance; slower iteration than Python. Prototype dynamics in headless Rust with CSV output instead of a separate Python prototype, to avoid porting cost.
+
+## ADR-002: Real-time with pause, variable speed
+- **Context**: Owner wants a world that lives on its own until paused/stopped, with the player able to inspect and act.
+- **Decision**: Simulation clock with speeds x1–x1000 and Max; pause; step-by-day and step-to-next-notable-event give a turn-based mode.
+- **Consequences**: Requires sim thread + snapshot views (ADR-007) and deterministic command timing (01 §6).
+
+## ADR-003: Discrete-event scheduling over fixed ticks
+- **Context**: Centuries of simulated time; most people are doing nothing interesting most of the time.
+- **Decision**: Priority queue of timestamped events; lazy needs; analytic threshold scheduling; decision buckets for parallel scoring.
+- **Consequences**: Very cheap quiet periods; more complex reasoning about "what triggers re-evaluation". Every system must schedule its own follow-ups.
+
+## ADR-004: `hecs` for entity storage, stable `PersonId`s
+- **Context**: Need flexible components without imposing an engine schedule.
+- **Decision**: `hecs` internally; stable monotonic `PersonId(u64)` externally; `hecs::Entity` never leaves `ie-sim`.
+- **Consequences**: Snapshots export sorted rows, not raw ECS layout. Swapping ECS later is contained.
+- **Alternative considered**: `bevy_ecs` standalone (heavier, scheduler-centric), custom SoA (more work up front).
+
+## ADR-005: Integer/fixed-point persistent state, `libm` for floats
+- **Context**: Determinism across runs and platforms.
+- **Decision**: `Permille`, `SPermille`, `Money` for state; `f32` only in transient scoring; transcendentals via `libm`.
+- **Consequences**: Some ergonomics cost; strong determinism.
+
+## ADR-006: TOML packs + typed expression DSL; Rhai for complex scripts (MVP3)
+- **Context**: Genre-agnostic content authored by humans and AI; safe modding.
+- **Decision**: TOML defs with JSON Schemas; custom compiled DSL for conditions/effects; Rhai sandboxed for advanced logic.
+- **Consequences**: Must build and maintain a small language (parser, type checker, bytecode). Pays off in safety, speed and good error messages.
+
+## ADR-007: Sim thread + command channel + ArcSwap view snapshots
+- **Context**: UI must stay responsive at any speed and never see half-updated state.
+- **Decision**: Exclusive sim thread; commands via crossbeam; views published via `ArcSwap`; subscriptions limit view building.
+- **Consequences**: No locks on world state; clients are decoupled; same model extends to out-of-process clients.
+
+## ADR-008: postcard+zstd snapshots, SQLite for logs and history
+- **Context**: Centuries of history, fast save/load, queryable chronicle.
+- **Decision**: Snapshots as compressed postcard; command journal, events and historical persons in SQLite (WAL).
+- **Consequences**: Two storage formats to maintain; history queries are cheap and don't burden the live world.
+
+## ADR-009: Terminal-first; protocol crate as the only client contract
+- **Context**: Owner wants a DOS-style game now and graphics later.
+- **Decision**: `ie-protocol` with no dependency on `ie-sim`; `ie-tui` is the first client.
+- **Consequences**: Graphics clients (Bevy/Godot/Unity) later require no engine changes.
+
+## ADR-010: Dual inheritance strategy evolution as the signature feature
+- **Context**: Need a feature that distinguishes IE from existing life sims and engines.
+- **Decision**: Strategy genome with vertical, payoff-biased, conformist and exploratory transmission (06).
+- **Consequences**: Requires success metric, beliefs, culture aggregates, and strong tooling to make dynamics visible and tunable.
+
+## ADR-011: Tales, deterministic reports with counterfactual impact measurement
+- **Context**: A signature feature wanted: two reports per playthrough (world chronology, player's life) with a measured impact and legacy, and tiered documentary titles.
+- **Decision**: New read-only crate `ie-tales` that builds a document model from recorded events (collect, segment, detect arcs, rank, compose, render) with Markdown always and PDF via Typst. Impact is a weighted score including counterfactual baseline runs ("the world without the player's choices") using timeline branching. Prose is template-driven with every sentence tied to source event IDs; an LLM narrator is optional, post-MVP3, never decides facts.
+- **Consequences**: Requires `event_participants`, richer stats samples, and a `baselines` table. Final verdicts need a settling period after death. Template prose is formulaic until grammar content grows. Counterfactual results are statistical and may honestly report "no measurable difference".
+
+## ADR-012: Windows, macOS and Linux are Tier 1, including arm64 determinism
+- **Context**: The engine must be buildable, runnable and playable on all three desktop OSes, with portable saves and reports.
+- **Decision**: Tier 1 targets are Windows x64, macOS arm64 and x64, Linux x64. Determinism (golden hashes, replay, reports) is required to match across all of them. This replaces the earlier "ARM best effort" stance, because Apple Silicon is ARM. Float use is restricted to IEEE-exact operations plus `libm`; automation is a Rust `xtask` crate; default packs are embedded in the binary.
+- **Consequences**: A C toolchain is needed to build (SQLite and zstd compile C). CI matrix is larger. Terminal UI is limited to 16 ANSI colors, Unicode box drawing and shortcut-free key rules. Code signing is deferred.
+
+## Open questions
+
+| # | Question | Default until decided |
+|---|---|---|
+| Q1 | Player role per pack: observer, god, possessed person, institution? Which in hamlet? | Hamlet: observer + possess + limited nudges |
+| Q2 | Should possessing a person auto-pause on their decisions? | Only for storylet choices, configurable |
+| Q3 | Same-sex partnerships, adoption, polygamy: on by default in `base`? | Pack options; hamlet decides |
+| Q4 | Settlement count for MVP3: one large or several small? | 3 small settlements + migration |
+| Q5 | Cross-architecture determinism (ARM) required? | **Resolved**: yes for all Tier 1 platforms (ADR-012) |
+| Q6 | License (MIT/Apache-2.0 dual, or proprietary)? | **Resolved**: MIT (owner's decision, see `LICENSE`) |
+| Q7 | Language files: ship English + Bahasa Indonesia from MVP1? | English MVP1, Indonesian MVP2 |
+| Q8 | Disease as explicit system or storylets only? | Storylets + mortality modifiers until MVP3 |
+| Q9 | One player report with a chapter per protagonist, or a separate report per protagonist? | One report, chapters (15 §2) |
+| Q10 | Counterfactual baselines: default count and when to run? | 5 runs, on for final reports, off for provisional (15 §6.3) |
+| Q11 | PDF engine: Typst library, Typst CLI, or `genpdf`? | Typst library behind a `PdfBackend` trait; decide at M3.8 |
