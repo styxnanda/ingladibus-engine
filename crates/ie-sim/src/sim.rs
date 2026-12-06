@@ -139,6 +139,12 @@ impl Simulation {
         self.stats
     }
 
+    /// The id the next domain event will get.
+    #[must_use]
+    pub fn next_event_id(&self) -> u64 {
+        self.next_event
+    }
+
     /// Number of households.
     #[must_use]
     pub fn household_count(&self) -> usize {
@@ -312,7 +318,8 @@ impl Simulation {
         } else {
             1000
         };
-        let hh = HouseholdId(1 + index_ % setup.households.max(1));
+        // Founders are dealt out in female/male pairs so every household starts mixed.
+        let hh = HouseholdId(1 + (index_ / 2) % setup.households.max(1));
         let (home, hh) = match self.households.get(&hh) {
             Some(h) => (h.home, hh),
             None => (LocationId(0), hh),

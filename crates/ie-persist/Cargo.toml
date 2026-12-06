@@ -1,0 +1,27 @@
+[package]
+name = "ie-persist"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ie-types.workspace = true
+ie-content.workspace = true
+ie-protocol.workspace = true
+ie-sim.workspace = true
+ie-host.workspace = true
+blake3.workspace = true
+crossbeam-channel.workspace = true
+postcard.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+zstd.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -1,6 +1,6 @@
 # Progress
 
-Current milestone: **MVP1 in progress (owner asked to build M1.2 to M1.6 in one go)**. M1.1 Workspace and foundations (see `docs/14-roadmap.md`): all four slices are done locally. Acceptance still needs the first green CI run on all 4 runners. Next milestone: M1.2 (not started).
+Current milestone: **MVP1 built (M1.1 to M1.6), awaiting owner playtest and the first green CI run of the new crates**. Next milestone: M2.1 (not started). See ADR-017 for the deviations taken to get here.
 
 | # | Slice | Status |
 |---|---|---|
@@ -17,7 +17,6 @@ Current milestone: **MVP1 in progress (owner asked to build M1.2 to M1.6 in one 
 - Slice 2 added `serde` (runtime) and `proptest`, `serde_json` (dev) to `ie-types`; see ADR-014.
 - Slice 3 added `blake3` and `rand_chacha` to `ie-types`; golden RNG vectors were cross-checked against an independent Python implementation (ADR-015).
 - Slice 4 ships the CI workflow; its first run on the 4 runners is the first real cross-platform proof of the RNG golden vectors and path layouts. Review that run before starting M1.2.
-- Before removing `unused_dependencies = "allow"` in `Cargo.toml` (end of M1.1), `ie-content`, `ie-sim`, `ie-host`, `ie-tui` and `ie-cli` still declare dependencies they do not use yet.
 - Slice 4 added `directories`, `unicode-normalization`, `unicode-segmentation` to `ie-types` and a `cargo-deny` exception for `option-ext` (MPL-2.0); see ADR-016.
 
 ## MVP1 milestones
@@ -26,7 +25,13 @@ Current milestone: **MVP1 in progress (owner asked to build M1.2 to M1.6 in one 
 |---|---|
 | M1.1 Workspace and foundations | done, CI green on all 4 runners |
 | M1.2 Scheduler and clock | done (`ie-sim::scheduler`, `ie-types::Calendar`, `ie-host::WallBudget`) |
-| M1.3 Content loading v0 and lifecycle | pending |
-| M1.4 Host and terminal UI v1 | pending |
-| M1.5 Persistence and replay | pending |
-| M1.6 Headless tooling and polish | pending |
+| M1.3 Content loading v0 and lifecycle | done: 20/20 seeds in the docs/05 §7 bands; invariants pass every year |
+| M1.4 Host and terminal UI v1 | done; pause latency under 50 ms tested; FPS and Windows Terminal unverified |
+| M1.5 Persistence and replay | done: save/load/replay verified here; cross-OS runs pending CI; 300-year RSS about 14 MB |
+| M1.6 Headless tooling and polish | done except fuzz targets (see notes) |
+
+## MVP1 notes
+
+- Run it: `cargo run --release -p ie-cli -- play --pack packs/hamlet --seed 42`. Keys: Space pause, 1-5 speed, `.` step a day, `/` search, `Enter` family tree, `q` quit (asks to save), `?` help.
+- Headless: `ie headless --seed 42 --years 300 --check-invariants --report out/run42.csv --save-dir out/save42`, then `ie replay --save out/save42 --verify` and `ie inspect --save out/save42 --person 1`.
+- Not done from the roadmap: fuzz targets for TOML loading and snapshot loading (needs nightly `cargo-fuzz`; the loaders have proptest coverage for arbitrary bytes instead), `ie golden --update` (use `IE_UPDATE_GOLDEN=1`), `StepToNextNotable`, event-log filters in the TUI, a separate `persons_hist` table.

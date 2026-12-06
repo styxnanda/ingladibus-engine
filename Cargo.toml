@@ -48,12 +48,6 @@ unwrap_used = "warn"
 expect_used = "warn"
 float_cmp = "warn"
 
-# Slice 1 crates are empty stubs that only declare their dependency edges.
-# Remove this allow once the crates use their dependencies (end of M1.1).
-[workspace.lints.cargo]
-unused_dependencies = "allow"
-unused_workspace_dependencies = "allow"
-
 [profile.release]
 lto = "thin"
 codegen-units = 1
