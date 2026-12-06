@@ -1,0 +1,21 @@
+# Hamlet is a pre-industrial village: harsh mortality, large families.
+
+[mortality]
+gompertz_a = 0.00025
+gompertz_b = 0.08
+makeham_c = 0.006
+infant_extra = { until = "5y", rate = 0.07 }
+max_age = "110y"
+low_health_mult = 3.0
+frailty_mult = 1.0
+childbirth_risk = 0.015
+
+[fertility]
+curve = [["16y", 0.28], ["25y", 0.34], ["35y", 0.22], ["40y", 0.08], ["45y", 0.0]]
+check_interval = "30d"
+pregnancy_duration = "270d"
+twins_chance = 0.012
+postpartum = "365d"
+ideal_family_size = 7
+over_ideal_factor = 0.3
+carrying_capacity = 400

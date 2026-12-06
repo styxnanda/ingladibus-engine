@@ -9,6 +9,9 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
+blake3.workspace = true
+libm.workspace = true
+postcard.workspace = true
 ie-types.workspace = true
 ie-content.workspace = true
 ie-protocol.workspace = true
