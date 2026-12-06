@@ -9,6 +9,8 @@ disallowed-methods = [
   { path = "std::time::Instant::now", reason = "sim must use SimTime" },
   { path = "std::time::SystemTime::now", reason = "sim must use SimTime" },
   { path = "rand::thread_rng", reason = "use ie_types::rng::stream", allow-invalid = true },
+  { path = "ie_types::paths::ie_paths", reason = "ie-sim must not read the environment or know OS paths" },
+  { path = "ie_types::paths::ie_paths_with_env", reason = "ie-sim must not know OS paths" },
   { path = "rand::rng", reason = "use ie_types::rng::stream", allow-invalid = true },
   { path = "f32::exp", reason = "not bit-identical across platforms: use libm or IEEE-exact ops (docs/16 §3)" },
   { path = "f32::exp2", reason = "not bit-identical across platforms: use libm or IEEE-exact ops (docs/16 §3)" },

@@ -31,7 +31,8 @@ ingladibus/
 ├─ CLAUDE.md, README.md
 ├─ docs/
 ├─ crates/
-│  ├─ ie-types/      # no deps except serde, blake3, rand_chacha, libm, smallvec (ADR-015)
+│  ├─ ie-types/      # no deps except serde, blake3, rand_chacha, directories, unicode-normalization,
+│  │                 #   unicode-segmentation, libm, smallvec (ADR-015, ADR-016)
 │  ├─ ie-content/    # depends: ie-types
 │  ├─ ie-sim/        # depends: ie-types, ie-content, ie-protocol (ADR-013)
 │  ├─ ie-persist/    # depends: ie-types, ie-sim, ie-protocol

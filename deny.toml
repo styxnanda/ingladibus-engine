@@ -14,6 +14,9 @@ allow = [
   "Zlib",
 ]
 confidence-threshold = 0.9
+# `directories` -> `dirs-sys` -> `option-ext` is MPL-2.0 (file-level copyleft, used unmodified).
+# Approved for this one crate only (ADR-016); do not add MPL-2.0 to the global list.
+exceptions = [{ crate = "option-ext", allow = ["MPL-2.0"] }]
 
 [advisories]
 version = 2

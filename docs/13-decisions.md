@@ -88,6 +88,15 @@ Format: context → decision → consequences. Add new ADRs at the end; never de
 - **Guards**: a frozen-values test for `Purpose`, and three golden vectors (first 8 `u64` draws) that were computed by an independent Python implementation (BLAKE3 + from-scratch ChaCha8), not by the crate. They must pass unchanged on every Tier 1 OS and CPU; a change breaks every saved world.
 - **Consequences**: `docs/01` §2 should list `blake3` for `ie-types` (updated). Any upgrade of `rand_chacha` or `blake3` must keep the golden vectors passing, or go through a new ADR.
 
+## ADR-016: File names, OS paths and CI (M1.1 slice 4)
+- **Context**: docs/16 §5 specifies `sanitize_filename()` and per-OS directories; docs/12 §5 and docs/16 §8 specify CI. `directories` (named in docs/02) depends on `dirs-sys` -> `option-ext`, which is MPL-2.0 and not in the license allow-list.
+- **Decision**:
+  - `ie_types::sanitize_filename` follows docs/16 §5 (NFC, `_` for `< > : " / \ | ? *` and control characters, strip trailing dots/spaces, Windows reserved names, 80 characters on a grapheme boundary, `unnamed` if empty). Reserved names get a `_` prefix. Additions beyond the doc: a 200-byte cap (80 emoji would exceed the 255-byte file-name limit), and `CONIN$`, `CONOUT$` and the superscript digits (`COM¹`...) are reserved too. It sanitizes a stem; `unique_filename(stem, ext, exists)` adds the extension and a `-N` collision suffix counted inside the 80-character limit. IO stays with the caller (the `exists` closure).
+  - `ie_types::paths::ie_paths(cli_home)` resolves `--home`, then `IE_HOME`, then the docs/16 §5 OS table (`directories`; macOS logs under `~/Library/Logs`, Linux logs under the XDG state dir). Under an explicit home the layout is `<home>/{data,config,logs}`. `ie-sim` bans these functions in `clippy.toml`.
+  - `option-ext` (MPL-2.0, used unmodified) is allowed by a `cargo-deny` exception for that one crate. MPL-2.0 is not in the global allow-list.
+  - CI (`.github/workflows/ci.yml`): fmt + clippy once on Ubuntu; tests with `cargo nextest --release` on `windows-latest`, `ubuntu-latest`, `macos-latest` (arm64) and `macos-26-intel`; `check-layering`; `cargo deny`. Tool versions and action tags are pinned. Pack validation, `cargo doc` and the cross-OS save job (docs/12 §5 items 3, 6, 7) wait for the code they exercise (M1.3, M1.5).
+- **Consequences**: `docs/01` §2 lists the new `ie-types` dependencies. The first push is the first time the golden RNG vectors and path layouts run on Windows, Linux and Intel macOS.
+
 ## Open questions
 
 | # | Question | Default until decided |

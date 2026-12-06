@@ -19,9 +19,12 @@ ie-host = { path = "crates/ie-host" }
 ie-tui = { path = "crates/ie-tui" }
 cargo_metadata = "=0.23.1"
 blake3 = "1.8.9"
+directories = "6.0.0"
 rand_chacha = "0.10.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+unicode-normalization = "0.1.26"
+unicode-segmentation = "1.13.3"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
