@@ -196,6 +196,8 @@ dependencies = [
  "ie-content",
  "ie-protocol",
  "ie-types",
+ "proptest",
+ "serde",
 ]
 
 [[package]]

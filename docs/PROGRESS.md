@@ -1,6 +1,6 @@
 # Progress
 
-Current milestone: **M1.1 Workspace and foundations** (see `docs/14-roadmap.md`): all four slices are done locally. Acceptance still needs the first green CI run on all 4 runners. Next milestone: M1.2 (not started).
+Current milestone: **MVP1 in progress (owner asked to build M1.2 to M1.6 in one go)**. M1.1 Workspace and foundations (see `docs/14-roadmap.md`): all four slices are done locally. Acceptance still needs the first green CI run on all 4 runners. Next milestone: M1.2 (not started).
 
 | # | Slice | Status |
 |---|---|---|
@@ -19,3 +19,14 @@ Current milestone: **M1.1 Workspace and foundations** (see `docs/14-roadmap.md`)
 - Slice 4 ships the CI workflow; its first run on the 4 runners is the first real cross-platform proof of the RNG golden vectors and path layouts. Review that run before starting M1.2.
 - Before removing `unused_dependencies = "allow"` in `Cargo.toml` (end of M1.1), `ie-content`, `ie-sim`, `ie-host`, `ie-tui` and `ie-cli` still declare dependencies they do not use yet.
 - Slice 4 added `directories`, `unicode-normalization`, `unicode-segmentation` to `ie-types` and a `cargo-deny` exception for `option-ext` (MPL-2.0); see ADR-016.
+
+## MVP1 milestones
+
+| Milestone | Status |
+|---|---|
+| M1.1 Workspace and foundations | done, CI green on all 4 runners |
+| M1.2 Scheduler and clock | done (`ie-sim::scheduler`, `ie-types::Calendar`, `ie-host::WallBudget`) |
+| M1.3 Content loading v0 and lifecycle | pending |
+| M1.4 Host and terminal UI v1 | pending |
+| M1.5 Persistence and replay | pending |
+| M1.6 Headless tooling and polish | pending |
