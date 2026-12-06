@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/styxnanda/ingladibus-engine"
+publish = false
+
+[workspace.dependencies]
+ie-types = { path = "crates/ie-types" }
+ie-content = { path = "crates/ie-content" }
+ie-protocol = { path = "crates/ie-protocol" }
+ie-sim = { path = "crates/ie-sim" }
+ie-host = { path = "crates/ie-host" }
+ie-tui = { path = "crates/ie-tui" }
+cargo_metadata = "=0.23.1"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+float_cmp = "warn"
+
+# Slice 1 crates are empty stubs that only declare their dependency edges.
+# Remove this allow once the crates use their dependencies (end of M1.1).
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2

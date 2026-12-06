@@ -63,6 +63,16 @@ Format: context → decision → consequences. Add new ADRs at the end; never de
 - **Decision**: Tier 1 targets are Windows x64, macOS arm64 and x64, Linux x64. Determinism (golden hashes, replay, reports) is required to match across all of them. This replaces the earlier "ARM best effort" stance, because Apple Silicon is ARM. Float use is restricted to IEEE-exact operations plus `libm`; automation is a Rust `xtask` crate; default packs are embedded in the binary.
 - **Consequences**: A C toolchain is needed to build (SQLite and zstd compile C). CI matrix is larger. Terminal UI is limited to 16 ANSI colors, Unicode box drawing and shortcut-free key rules. Code signing is deferred.
 
+## ADR-013: `ie-sim` depends on `ie-protocol`
+- **Context**: `01-architecture.md` §4 gives `Simulation::apply(&protocol::Command)`, `drain_events() -> Vec<protocol::DomainEvent>` and `build_view(...) -> protocol::View`, but §2 listed `ie-sim` as depending only on `ie-types` and `ie-content`.
+- **Decision**: `ie-sim` depends on `ie-types`, `ie-content` and `ie-protocol`. No cycle: `ie-protocol` depends only on `ie-types` and `serde`.
+- **Consequences**: The simulation speaks protocol types directly; no translation layer in `ie-host`. `cargo xtask check-layering` still forbids `ie-protocol -> ie-sim`.
+
+### Slice 1 clarifications (M1.1)
+- Toolchain is pinned to an exact stable release (1.100.1), following `02-tech-stack.md`.
+- `HashSet` is banned in `ie-sim` alongside `HashMap` (CLAUDE.md determinism rule); `rand::rng` is banned alongside `rand::thread_rng` (renamed in rand 0.9).
+- Pack validation in `cargo xtask ci` (16 §9) is deferred to M1.3, when packs exist.
+
 ## Open questions
 
 | # | Question | Default until decided |
