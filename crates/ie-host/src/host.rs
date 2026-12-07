@@ -23,6 +23,10 @@ pub trait Persistence: Send {
     fn save(&mut self, sim: &Simulation) -> Result<String, String>;
     /// Called once when the thread stops: flush everything.
     fn finish(&mut self);
+    /// Everything recorded about a person, oldest first (the legend view).
+    fn legend(&mut self, _person: ie_types::PersonId) -> Vec<DomainEvent> {
+        Vec::new()
+    }
 }
 
 /// Something the client may want to show that is not part of a view.
@@ -82,11 +86,15 @@ impl Runner {
             paused: self.paused,
             effective_days_per_second: self.eff_days_per_sec,
         };
-        let views: Vec<(ViewRequest, View)> = self
-            .subs
-            .iter()
-            .map(|r| (r.clone(), self.sim.build_view(r)))
-            .collect();
+        let subs = self.subs.clone();
+        let mut views: Vec<(ViewRequest, View)> = Vec::with_capacity(subs.len());
+        for r in subs {
+            let v = match (&r, self.persist.as_mut()) {
+                (ViewRequest::Legend(id), Some(p)) => View::Legend(p.legend(*id)),
+                _ => self.sim.build_view(&r),
+            };
+            views.push((r, v));
+        }
         self.views.store(Arc::new(ViewSet {
             version: self.version,
             clock,
@@ -142,6 +150,10 @@ impl Runner {
                     }
                     Command::Save => self.save(),
                     Command::Quit => return false,
+                    other => {
+                        self.sim.apply(&other);
+                        self.forward_events();
+                    }
                 }
                 self.publish();
             }
@@ -150,6 +162,14 @@ impl Runner {
     }
 
     fn run_slice(&mut self, dt: Duration) {
+        if self.sim.awaiting_choice() {
+            // The story waits for the player's answer; time does not move.
+            self.eff_days_per_sec = 0;
+            self.window_start = Instant::now();
+            self.window_ticks = 0;
+            self.publish();
+            return;
+        }
         let tpy = self.sim.content().calendar.ticks_per_year();
         let before = self.sim.now();
         let mut budget = WallBudget::new(Duration::from_millis(20));
@@ -341,7 +361,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn sim() -> Simulation {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/hamlet");
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/napoleon");
         Simulation::new(Arc::new(ie_content::load_pack(&dir).unwrap()), 1).unwrap()
     }
 

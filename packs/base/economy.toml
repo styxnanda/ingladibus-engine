@@ -1,0 +1,32 @@
+[food]
+ration_per_person_month = 10
+base_price = 10
+price_k = 0.35
+price_min = 3
+price_max = 80
+harvest_per_capita_year = 170
+# Share of the yearly harvest that arrives each month (sums to 1).
+harvest_curve = [0.0, 0.0, 0.02, 0.05, 0.08, 0.15, 0.25, 0.25, 0.12, 0.06, 0.02, 0.0]
+stock_cap_months = 12
+
+# What a place modifier does while it is active. `harvest` multiplies the monthly harvest,
+# `prosperity` is permille gained (or lost) per month.
+[modifier.drought]
+harvest = 0.6
+[modifier.freeze]
+harvest = 0.85
+[modifier.famine]
+prosperity = -10
+[modifier.epidemic]
+prosperity = -4
+[modifier.unrest]
+prosperity = -6
+[modifier.bandits]
+prosperity = -3
+[modifier.fire]
+prosperity = -5
+[modifier.campaign]
+harvest = 0.9
+prosperity = -2
+[modifier.festival]
+prosperity = 3

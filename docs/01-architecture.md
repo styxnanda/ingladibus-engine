@@ -45,7 +45,7 @@ ingladibus/
 │  └─ ie-cli/        # binary "ie": play, headless, validate, replay, branch
 ├─ packs/
 │  ├─ base/          # engine-level shared definitions (calendar defaults, core needs)
-│  ├─ hamlet/        # MVP1–2 reference scenario: pre-industrial village
+│  ├─ napoleon/      # MVP1–2 reference scenario: nobles of Napoleonic Europe
 │  ├─ metro/         # MVP3: modern city
 │  └─ colony/        # MVP3: sci-fi outpost
 ├─ tests/golden/     # golden determinism hashes

@@ -13,12 +13,12 @@ const YEARS: u64 = 60;
 const SEED: u64 = 1;
 
 fn content() -> Arc<ie_content::ContentDb> {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/hamlet");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/napoleon");
     Arc::new(ie_content::load_pack(&dir).unwrap())
 }
 
 fn fixture() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/hamlet_seed1_y60.iesave")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/napoleon_seed1_y60.iesave")
 }
 
 fn rebuilt() -> Simulation {

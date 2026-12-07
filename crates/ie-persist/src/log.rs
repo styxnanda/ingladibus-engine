@@ -39,6 +39,57 @@ enum Msg {
     Finish,
 }
 
+/// Events a person took part in, oldest first, read straight from the database.
+pub fn read_legend(path: &Path, person: ie_types::PersonId, limit: u32) -> Vec<DomainEvent> {
+    let Ok(conn) = Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return Vec::new();
+    };
+    let Ok(mut st) = conn.prepare(
+        "SELECT e.data FROM events e JOIN (SELECT DISTINCT event_id FROM event_participants WHERE person = ?1) p ON p.event_id = e.id ORDER BY e.id DESC LIMIT ?2",
+    ) else {
+        return Vec::new();
+    };
+    let rows = st.query_map(params![i(person.0), i64::from(limit)], |r| {
+        r.get::<_, Vec<u8>>(0)
+    });
+    let mut out: Vec<DomainEvent> = match rows {
+        Ok(rows) => rows
+            .flatten()
+            .filter_map(|b| postcard::from_bytes::<DomainEvent>(&b).ok())
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    out.reverse();
+    out
+}
+
+/// The command journal, oldest first. Replay applies the world-changing ones at their times.
+pub fn read_commands(path: &Path) -> Vec<(SimTime, Command)> {
+    let Ok(conn) = Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return Vec::new();
+    };
+    let Ok(mut st) = conn.prepare("SELECT time, data FROM commands ORDER BY seq") else {
+        return Vec::new();
+    };
+    let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Vec<u8>>(1)?)));
+    match rows {
+        Ok(rows) => rows
+            .flatten()
+            .filter_map(|(t, b)| {
+                let cmd = postcard::from_bytes::<Command>(&b).ok()?;
+                Some((SimTime(u64::try_from(t).ok()?), cmd))
+            })
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 /// Handle to the writer thread.
 #[derive(Debug)]
 pub struct EventLog {
@@ -53,6 +104,12 @@ fn kind_name(k: &EventKind) -> &'static str {
         EventKind::ComingOfAge { .. } => "coming_of_age",
         EventKind::Partnered { .. } => "partnered",
         EventKind::Inherited { .. } => "inherited",
+        EventKind::Storylet { .. } => "storylet",
+        EventKind::Moved { .. } => "moved",
+        EventKind::RoleChanged { .. } => "role_changed",
+        EventKind::RelationshipChanged { .. } => "relationship_changed",
+        EventKind::DirectorIntervened { .. } => "director",
+        EventKind::CommandRejected { .. } => "command_rejected",
     }
 }
 
@@ -227,6 +284,7 @@ mod tests {
                 given: NameId(0),
                 family: NameId(0),
             }],
+            causes: Vec::new(),
         }
     }
 

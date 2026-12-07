@@ -1,0 +1,142 @@
+# Pair-scope: `a` and `b` are two people.
+
+[[storylet]]
+id = "insult"
+scope = "pair"
+trigger = "periodic"
+period = "1y"
+requires = "a.stage == 'adult' and b.stage == 'adult' and a.sex == 'male' and b.sex == 'male' and a.rel(b).affinity < 0.3"
+weight = "0.02 + a.trait('courage') * 0.05"
+cooldown = "3y"
+tension = 4
+effects = ["a.rel(b).affinity -= 0.8", "b.rel(a).affinity -= 0.4", "a.memory_about('insulted', b, -0.6, 0.7)"]
+chronicle = { importance = 25 }
+
+[[storylet]]
+id = "rivals_duel"
+scope = "pair"
+trigger = "on_event"
+on = "RelationshipChanged"
+requires = "a.rel(b).affinity < -0.7 and a.stage == 'adult' and b.stage == 'adult' and a.alive and b.alive"
+weight = "1"
+cooldown = "5y"
+tension = 25
+chronicle = { importance = 55 }
+choices = [
+  { id = "fight", utility = "a.trait('courage') + 0.1", effects = ["world.spawn_storylet('duel_a_falls', 1, a, b)", "world.spawn_storylet('duel_b_falls', 2, a, b)"] },
+  { id = "back_down", utility = "1 - a.trait('courage')", effects = ["a.reputation -= 0.15", "a.memory_about('humiliated', b, -0.5, 0.8)"] },
+]
+
+[[storylet]]
+id = "duel_a_falls"
+scope = "pair"
+trigger = "scheduled"
+requires = "a.alive and b.alive and chance(0.5)"
+weight = "1"
+tension = 20
+effects = ["a.kill('duel')", "b.reputation += 0.2", "b.memory_about('killed_in_duel', a, 0.1, 0.9)"]
+chronicle = { importance = 70 }
+
+[[storylet]]
+id = "duel_b_falls"
+scope = "pair"
+trigger = "scheduled"
+requires = "a.alive and b.alive"
+weight = "1"
+tension = 20
+effects = ["b.kill('duel')", "a.reputation += 0.2", "a.memory_about('killed_in_duel', b, 0.1, 0.9)"]
+chronicle = { importance = 70 }
+
+[[storylet]]
+id = "elopement"
+scope = "pair"
+trigger = "on_event"
+on = "RelationshipChanged"
+requires = "a.rel(b).affinity > 0.7 and a.single and b.single and a.can_court and b.can_court and a.sex != b.sex and a.kinship(b) < 0.06 and a.alive and b.alive"
+weight = "0.5 + a.trait('courage') * 0.5"
+cooldown = "1y"
+tension = 15
+effects = ["a.partner_with(b)", "a.reputation -= 0.05", "b.reputation -= 0.05"]
+chronicle = { importance = 55 }
+
+[[storylet]]
+id = "feud_cools"
+scope = "pair"
+trigger = "periodic"
+period = "1y"
+requires = "a.rel(b).affinity < -0.3 and a.rel(b).familiarity > 0.1"
+weight = "0.06"
+effects = ["a.rel(b).affinity += 0.4", "b.rel(a).affinity += 0.3"]
+
+[[storylet]]
+id = "vendetta"
+scope = "pair"
+trigger = "periodic"
+period = "1y"
+requires = "a.remembers_about('humiliated', b) and a.alive and b.alive"
+weight = "0.25"
+cooldown = "3y"
+tension = 10
+effects = ["a.rel(b).affinity -= 0.3", "a.memory_about('vengeful', b, -0.5, 0.6)", "b.reputation -= 0.1"]
+chronicle = { importance = 40 }
+
+[[storylet]]
+id = "salon_friendship"
+scope = "pair"
+trigger = "periodic"
+period = "1y"
+requires = "a.same_place(b) and a.can_court and b.can_court and a.rel(b).familiarity > 0.15 and a.rel(b).affinity > -0.2"
+weight = "0.15"
+effects = ["a.rel(b).affinity += 0.25", "b.rel(a).affinity += 0.25"]
+
+[[storylet]]
+id = "mourning"
+scope = "pair"
+trigger = "on_event"
+on = "Died"
+requires = "b.alive"
+weight = "1"
+tension = 5
+effects = ["b.add_tag('mourning', 180)", "b.memory_about('bereaved', a, -0.9, 0.95)"]
+chronicle = { importance = 30 }
+
+[[storylet]]
+id = "birth_gifts"
+scope = "pair"
+trigger = "on_event"
+on = "Born"
+requires = "b.alive"
+weight = "1"
+tension = -2
+effects = ["b.money += 300", "b.memory_about('birth', a, 0.8, 0.6)"]
+
+[[storylet]]
+id = "allowance"
+scope = "pair"
+trigger = "on_event"
+on = "ComingOfAge"
+weight = "1"
+effects = ["a.money += 800"]
+chronicle = { importance = 20 }
+
+[[storylet]]
+id = "marriage_feast"
+scope = "pair"
+trigger = "on_event"
+on = "Partnered"
+weight = "1"
+tension = -5
+effects = ["a.money -= 400", "a.reputation += 0.02", "a.memory_about('wed', b, 0.9, 0.9)", "b.memory_about('wed', a, 0.9, 0.9)"]
+chronicle = { importance = 35 }
+
+[[storylet]]
+id = "dynastic_match"
+scope = "pair"
+trigger = "on_event"
+on = "Partnered"
+requires = "a.household.size >= 5 and b.household.size >= 5"
+weight = "1"
+cooldown = "1y"
+tension = -5
+effects = ["a.reputation += 0.12", "b.reputation += 0.12", "a.money += 4000"]
+chronicle = { importance = 60 }

@@ -174,7 +174,7 @@ mod tests {
     use proptest::prelude::*;
 
     fn content() -> Arc<ContentDb> {
-        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/hamlet");
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/napoleon");
         Arc::new(ie_content::load_pack(&dir).unwrap())
     }
 

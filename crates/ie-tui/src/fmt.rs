@@ -26,7 +26,12 @@ pub fn stage_name(t: &TextBundle, id: ie_types::StageId) -> String {
 }
 
 pub fn cause_text(t: &TextBundle, c: DeathCause) -> &str {
+    if let DeathCause::Custom(i) = c {
+        return t.causes.get(usize::from(i)).map_or("?", String::as_str);
+    }
     let key = match c {
+        DeathCause::Starvation => "text.cause.starvation",
+        DeathCause::Custom(_) => "text.cause.background",
         DeathCause::Aging => "text.cause.aging",
         DeathCause::Background => "text.cause.background",
         DeathCause::Infancy => "text.cause.infancy",
@@ -101,6 +106,42 @@ pub fn event_text(t: &TextBundle, e: &DomainEvent) -> String {
         EventKind::Partnered { a, b } => {
             format!("{} and {} became partners", who(t, e, *a), who(t, e, *b))
         }
+        EventKind::Storylet { def, place, .. } => t
+            .storylets
+            .get(usize::from(*def))
+            .map_or("?", String::as_str)
+            .replace("{place}", &location_name(t, *place)),
+        EventKind::Moved { person, from, to } => format!(
+            "{} moved from {} to {}",
+            who(t, e, *person),
+            location_name(t, *from),
+            location_name(t, *to)
+        ),
+        EventKind::RoleChanged { person, role } => match role {
+            Some(r) => format!(
+                "{} became {}",
+                who(t, e, *person),
+                t.roles.get(usize::from(*r)).map_or("?", String::as_str)
+            ),
+            None => format!("{} left their post", who(t, e, *person)),
+        },
+        EventKind::RelationshipChanged { a, b, affinity } => format!(
+            "{} {} {}",
+            who(t, e, *a),
+            if *affinity >= 0 {
+                "grew devoted to"
+            } else {
+                "turned against"
+            },
+            who(t, e, *b)
+        ),
+        EventKind::DirectorIntervened { storylet, .. } => format!(
+            "fate turned: {}",
+            t.storylets
+                .get(usize::from(*storylet))
+                .map_or("?", String::as_str)
+        ),
+        EventKind::CommandRejected { .. } => "command refused".to_string(),
         EventKind::Inherited { from, to, money } => format!(
             "{} inherited {} from {}",
             who(t, e, *to),

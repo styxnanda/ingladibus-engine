@@ -1,6 +1,6 @@
 # Progress
 
-Current milestone: **MVP1 built (M1.1 to M1.6), awaiting owner playtest and the first green CI run of the new crates**. Next milestone: M2.1 (not started). See ADR-017 for the deviations taken to get here.
+Current milestone: **MVP2 built (M2.1 to M2.8), awaiting owner playtest and CI**. Next milestone: M3.1 (not started). See ADR-017 and ADR-018 for the deviations taken to get here.
 
 | # | Slice | Status |
 |---|---|---|
@@ -32,6 +32,26 @@ Current milestone: **MVP1 built (M1.1 to M1.6), awaiting owner playtest and the 
 
 ## MVP1 notes
 
-- Run it: `cargo run --release -p ie-cli -- play --pack packs/hamlet --seed 42`. Keys: Space pause, 1-5 speed, `.` step a day, `/` search, `Enter` family tree, `q` quit (asks to save), `?` help.
+- Run it: `cargo run --release -p ie-cli -- play --pack packs/napoleon --seed 42`. Keys: Space pause, 1-5 speed, `.` step a day, `/` search, `Enter` family tree, `q` quit (asks to save), `?` help.
 - Headless: `ie headless --seed 42 --years 300 --check-invariants --report out/run42.csv --save-dir out/save42`, then `ie replay --save out/save42 --verify` and `ie inspect --save out/save42 --person 1`.
 - Not done from the roadmap: fuzz targets for TOML loading and snapshot loading (needs nightly `cargo-fuzz`; the loaders have proptest coverage for arbitrary bytes instead), `ie golden --update` (use `IE_UPDATE_GOLDEN=1`), `StepToNextNotable`, event-log filters in the TUI, a separate `persons_hist` table.
+
+## MVP2 milestones
+
+| Milestone | Status |
+|---|---|
+| M2.1 Needs and actions | done: lazy needs, utility AI, `ie trace` |
+| M2.2 Expression DSL | done: `ie-expr`, `ie docs builtins`; fuzz targets written but not run (needs nightly `cargo-fuzz`) |
+| M2.3 Space, relationships, households, economy | done: 8 settlements, roles, food and prices, relations with thresholds |
+| M2.4 Memory, beliefs, goals | done except beliefs as a separate layer (folded into relations, ADR-018) |
+| M2.5 Explainability | done: Why? panel, Legend, cause chains on every death and partnership |
+| M2.6 Storylets, director, chronicle | done: 40+ storylets, tension director, possession with choices and nudges |
+| M2.7 Performance and Indonesian | done: 10,000 living people at about 4.2 s per year; `--lang id` |
+| M2.8 Tales v0 | done: `ie tales --world`, English and Indonesian, source event ids on every line |
+
+## MVP2 notes
+
+- Run it: `cargo run --release -p ie-cli -- play --pack packs/napoleon --seed 42`. New keys: `W` why, `G` legend, `L` places, `Tab` cycles screens. Commands: `:possess [id]`, `:unpossess`, `:nudge <action> [target]`, `:watch`, `:unwatch`. While a choice is pending, press its number.
+- Tools: `ie docs builtins`, `ie trace --person N --years 2`, `ie headless ... --save-dir out/w` then `ie tales --world --save out/w --lang id`.
+- Hamlet was removed on the owner's request; `packs/napoleon` is the reference pack.
+- Not verified here: Windows Terminal rendering, TUI frame rate, fuzzing, CI on the new crates.

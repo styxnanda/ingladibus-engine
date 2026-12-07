@@ -4,13 +4,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ie_content::{ContentDb, Residence};
-use ie_protocol::{DeathCause, DomainEvent, EventId, EventKind, Participant, ParticipantRole, Sex};
+use ie_protocol::{
+    CauseRef, DeathCause, DomainEvent, EventId, EventKind, ExplainView, Participant,
+    ParticipantRole, Sex,
+};
 use ie_types::rng::{Purpose, stream};
 use ie_types::{HouseholdId, LocationId, Money, NameId, PersonId, SimTime, StageId};
 
 use crate::dist::{below, chance, index, unit};
 use crate::genetics::{express_traits, founder_genome, has_condition, inherit_genome};
-use crate::model::{HistoricalPerson, Household, Person, SimError, SimEvent, Stats, WorldSnapshot};
+use crate::lookup::Lookup;
+use crate::model::{
+    CAUSE_CAP, DirectorState, HistoricalPerson, Household, NeedSlot, Pending, Person, Place,
+    SimError, SimEvent, Stats, WorldSnapshot,
+};
 use crate::mortality::{dominant_cause, sample_death_years};
 use crate::scheduler::{AdvanceResult, Budget, EventQueue};
 
@@ -21,12 +28,11 @@ pub const KINSHIP_ONE: u32 = 65_536;
 type ParentInfo = (Vec<(u16, u16)>, Vec<u16>, NameId, u32);
 
 const TAG_DEATH: u64 = 1;
-const TAG_COURT: u64 = 2;
 const TAG_CONCEPTION: u64 = 3;
 const TAG_BIRTH: u64 = 4;
 const TAG_FOUNDER: u64 = 5;
 const TAG_CHILD: u64 = 6;
-const TAG_BIRTHDAY: u64 = 7;
+pub(crate) const TAG_BIRTHDAY: u64 = 7;
 
 /// The deterministic world (docs/01 §4).
 #[derive(Clone, Debug)]
@@ -43,17 +49,48 @@ pub struct Simulation {
     pub(crate) next_event: u64,
     pub(crate) stats: Stats,
     pub(crate) events: Vec<DomainEvent>,
+    pub(crate) lookup: Arc<Lookup>,
+    pub(crate) places: Vec<Place>,
+    pub(crate) director: DirectorState,
+    pub(crate) next_instance: u64,
+    pub(crate) pending: Vec<Pending>,
+    pub(crate) possessed: Option<PersonId>,
+    pub(crate) place_fired: Vec<(u16, u16, u64)>,
+    /// Living people per place (derived, rebuilt on restore).
+    pub(crate) pop: Vec<u32>,
+    /// Holders per place and role (derived, rebuilt on restore).
+    pub(crate) role_count: Vec<Vec<u32>>,
+    /// Nesting depth of storylets triggered by storylets.
+    pub(crate) depth: u8,
+    /// People whose decisions are traced (observation only, not saved).
+    pub(crate) watched: BTreeSet<PersonId>,
+    /// The latest decision of each watched person (observation only, not saved).
+    pub(crate) traces: BTreeMap<PersonId, ExplainView>,
+    /// Causes attached to events while a storylet or action is running.
+    pub(crate) ctx_causes: Vec<CauseRef>,
+    /// Draw counter within one timestamp, for repeatable `chance()` rolls.
+    pub(crate) draw: (SimTime, u64),
 }
 
-fn salt(now: SimTime, tag: u64) -> u64 {
+pub(crate) fn salt(now: SimTime, tag: u64) -> u64 {
     now.0.wrapping_shl(8) | tag
 }
 
 impl Simulation {
-    /// Build a world from the pack's setup: founders, households, first events.
+    /// Build a world from the pack's setup: founders, households, places, first events.
     pub fn new(content: Arc<ContentDb>, seed: u64) -> Result<Self, SimError> {
         let setup = content.setup.clone();
         let start = content.calendar.year_start(setup.start_year);
+        let lookup = Arc::new(Lookup::new(&content));
+        let places = vec![
+            Place {
+                food: 0,
+                price: content.economy.base_price,
+                prosperity: 1000,
+                mods: Vec::new(),
+            };
+            content.locations.len().max(1)
+        ];
         let mut sim = Simulation {
             content: Arc::clone(&content),
             seed,
@@ -67,6 +104,20 @@ impl Simulation {
             next_event: 1,
             stats: Stats::default(),
             events: Vec::new(),
+            lookup,
+            pop: vec![0; places.len()],
+            role_count: Vec::new(),
+            depth: 0,
+            places,
+            director: DirectorState::default(),
+            next_instance: 1,
+            pending: Vec::new(),
+            possessed: None,
+            place_fired: Vec::new(),
+            watched: BTreeSet::new(),
+            traces: BTreeMap::new(),
+            ctx_causes: Vec::new(),
+            draw: (SimTime::ZERO, 0),
         };
         let locations = content.locations.len().max(1);
         for h in 0..setup.households {
@@ -85,10 +136,53 @@ impl Simulation {
         for i in 0..setup.founder_count {
             sim.create_founder(i);
         }
-        let tpy = content.calendar.ticks_per_year();
-        sim.queue
-            .schedule(start.saturating_add(tpy), SimEvent::YearEnd);
+        sim.init_world_systems();
         Ok(sim)
+    }
+
+    /// Schedule the recurring world events and stock the larders.
+    fn init_world_systems(&mut self) {
+        let tpy = self.tpy();
+        let start = self.now;
+        self.queue
+            .schedule(start.saturating_add(tpy), SimEvent::YearEnd);
+        self.queue
+            .schedule(start.saturating_add(tpy / 12), SimEvent::Monthly);
+        let dir_tick = self.content.director.tick.max(1);
+        self.queue
+            .schedule(start.saturating_add(dir_tick), SimEvent::DirectorTick);
+        for (i, def) in self.content.storylets.iter().enumerate() {
+            if def.trigger == ie_content::Trigger::Periodic {
+                let at = start.saturating_add(self.storylet_tick_len(def));
+                self.queue
+                    .schedule(at, SimEvent::StoryletTick(u16::try_from(i).unwrap_or(0)));
+            }
+        }
+        self.recount_population();
+        let e = &self.content.economy;
+        for (i, place) in self.places.iter_mut().enumerate() {
+            let n = i64::from(self.pop.get(i).copied().unwrap_or(0));
+            place.food = n.max(10) * e.ration * 4;
+        }
+    }
+
+    /// Rebuild the per-place head counts.
+    pub(crate) fn recount_population(&mut self) {
+        self.pop = vec![0; self.places.len()];
+        self.role_count = vec![vec![0; self.content.roles.len()]; self.places.len()];
+        for p in self.persons.values() {
+            if let Some(c) = self.pop.get_mut(usize::from(p.location.0)) {
+                *c += 1;
+            }
+            if let Some(r) = p.occupation
+                && let Some(c) = self
+                    .role_count
+                    .get_mut(usize::from(p.location.0))
+                    .and_then(|v| v.get_mut(usize::from(r)))
+            {
+                *c += 1;
+            }
+        }
     }
 
     // ---- accessors -------------------------------------------------------------------
@@ -192,28 +286,31 @@ impl Simulation {
         match ev {
             SimEvent::Birthday(id) => self.on_birthday(id),
             SimEvent::HealthCheck(id) => self.on_health_check(id),
-            SimEvent::Courtship(id) => self.on_courtship(id),
+            SimEvent::Decide(id) => self.on_decide(id),
             SimEvent::Conception(id) => self.on_conception(id),
             SimEvent::Birth(id) => self.on_birth(id),
-            SimEvent::YearEnd => {
-                self.stats.births_year = 0;
-                self.stats.deaths_year = 0;
-                let next = self.now.saturating_add(self.tpy());
-                self.queue.schedule(next, SimEvent::YearEnd);
-            }
+            SimEvent::YearEnd => self.on_year_end(),
+            SimEvent::Monthly => self.on_monthly(),
+            SimEvent::StoryletTick(def) => self.on_storylet_tick(def),
+            SimEvent::DirectorTick => self.on_director_tick(),
+            SimEvent::Spawn { def, a, b } => self.on_spawn(def, a, b),
         }
     }
 
-    fn schedule(&mut self, time: SimTime, ev: SimEvent) {
+    fn on_year_end(&mut self) {
+        self.stats.births_year = 0;
+        self.stats.deaths_year = 0;
+        let pop = u32::try_from(self.persons.len()).unwrap_or(u32::MAX);
+        self.director.pop_history.push(pop);
+        if self.director.pop_history.len() > 11 {
+            self.director.pop_history.remove(0);
+        }
+        let next = self.now.saturating_add(self.tpy());
+        self.queue.schedule(next, SimEvent::YearEnd);
+    }
+
+    pub(crate) fn schedule(&mut self, time: SimTime, ev: SimEvent) {
         self.queue.schedule(time.max(self.now), ev);
-    }
-
-    fn schedule_courtship(&mut self, id: PersonId, at: SimTime) {
-        let at = at.max(self.now);
-        if let Some(p) = self.persons.get_mut(&id) {
-            p.courtship_due = Some(at);
-            self.queue.schedule(at, SimEvent::Courtship(id));
-        }
     }
 
     fn schedule_conception(&mut self, id: PersonId, at: SimTime) {
@@ -240,7 +337,23 @@ impl Simulation {
         })
     }
 
-    fn emit(&mut self, importance: u8, kind: EventKind, who: &[(PersonId, ParticipantRole)]) {
+    pub(crate) fn emit(
+        &mut self,
+        importance: u8,
+        kind: EventKind,
+        who: &[(PersonId, ParticipantRole)],
+    ) -> EventId {
+        let causes = self.ctx_causes.clone();
+        self.emit_with(importance, kind, who, causes)
+    }
+
+    pub(crate) fn emit_with(
+        &mut self,
+        importance: u8,
+        kind: EventKind,
+        who: &[(PersonId, ParticipantRole)],
+        causes: Vec<CauseRef>,
+    ) -> EventId {
         let participants: Vec<Participant> = who
             .iter()
             .filter_map(|(id, role)| self.participant(*id, *role))
@@ -253,7 +366,18 @@ impl Simulation {
             importance,
             kind,
             participants,
+            causes,
         });
+        id
+    }
+
+    /// Remember what shaped a person's life lately (newest first).
+    pub(crate) fn note_cause(&mut self, id: PersonId, cause: CauseRef) {
+        if let Some(p) = self.persons.get_mut(&id) {
+            p.causes.retain(|c| *c != cause);
+            p.causes.insert(0, cause);
+            p.causes.truncate(CAUSE_CAP);
+        }
     }
 
     // ---- people -----------------------------------------------------------------------
@@ -269,7 +393,13 @@ impl Simulation {
     }
 
     /// Sample when a person dies, given they are alive at `now` with this `born`.
-    fn sample_death(&self, id: PersonId, born: SimTime, health: u16, frailty: u16) -> SimTime {
+    pub(crate) fn sample_death(
+        &self,
+        id: PersonId,
+        born: SimTime,
+        health: u16,
+        frailty: u16,
+    ) -> SimTime {
         let tpy = self.tpy() as f64;
         let from_years = self.now.saturating_since(born) as f64 / tpy;
         let mut rng = stream(
@@ -291,18 +421,56 @@ impl Simulation {
     }
 
     fn create_founder(&mut self, index_: u32) {
-        let content = Arc::clone(&self.content);
-        let setup = &content.setup;
-        let id = PersonId(self.next_person);
-        self.next_person += 1;
-        let mut rng = stream(self.seed, Purpose::WorldGen, id.0, TAG_FOUNDER);
         let sex = if index_.is_multiple_of(2) {
             Sex::Female
         } else {
             Sex::Male
         };
-        let span = setup.founder_max_age.saturating_sub(setup.founder_min_age);
-        let age = setup.founder_min_age + below(&mut rng, span + 1);
+        // Founders are dealt out in female/male pairs so every household starts mixed.
+        let setup_hh = self.content.setup.households.max(1);
+        let hh = HouseholdId(1 + (index_ / 2) % setup_hh);
+        let home = self.households.get(&hh).map_or(LocationId(0), |h| h.home);
+        let mut rng = stream(
+            self.seed,
+            Purpose::WorldGen,
+            u64::from(index_),
+            TAG_FOUNDER << 32,
+        );
+        let span = self
+            .content
+            .setup
+            .founder_max_age
+            .saturating_sub(self.content.setup.founder_min_age);
+        let age = self.content.setup.founder_min_age + below(&mut rng, span + 1);
+        self.create_adult(sex, age, hh, home, TAG_FOUNDER);
+    }
+
+    /// Fresh per-person state for the MVP2 systems.
+    fn initial_needs(&self) -> Vec<NeedSlot> {
+        self.content
+            .needs
+            .iter()
+            .map(|n| NeedSlot {
+                base: n.start,
+                at: self.now,
+            })
+            .collect()
+    }
+
+    /// Create a grown person (a founder or a newcomer) in an existing household.
+    pub(crate) fn create_adult(
+        &mut self,
+        sex: Sex,
+        age: u64,
+        hh: HouseholdId,
+        home: LocationId,
+        tag: u64,
+    ) -> PersonId {
+        let content = Arc::clone(&self.content);
+        let setup = &content.setup;
+        let id = PersonId(self.next_person);
+        self.next_person += 1;
+        let mut rng = stream(self.seed, Purpose::WorldGen, id.0, salt(self.now, tag));
         let born = SimTime(self.now.0.saturating_sub(age));
         let given_list = if sex == Sex::Female {
             &content.names.given_female
@@ -317,12 +485,6 @@ impl Simulation {
             250
         } else {
             1000
-        };
-        // Founders are dealt out in female/male pairs so every household starts mixed.
-        let hh = HouseholdId(1 + (index_ / 2) % setup.households.max(1));
-        let (home, hh) = match self.households.get(&hh) {
-            Some(h) => (h.home, hh),
-            None => (LocationId(0), hh),
         };
         let stage = content.stage_for_age(age);
         let death_at = self.sample_death(id, born, health, 0);
@@ -346,13 +508,29 @@ impl Simulation {
             partner_since: SimTime::ZERO,
             pregnant_until: None,
             pregnancy_father: None,
-            courtship_due: None,
             conception_due: None,
             household: hh,
             location: home,
             money: Money(setup.money),
+            max_health: health,
+            needs: self.initial_needs(),
+            activity: None,
+            decide_due: None,
+            tags: Vec::new(),
+            occupation: None,
+            skill: 0,
+            reputation: 0,
+            memories: Vec::new(),
+            goals: Vec::new(),
+            rels: Vec::new(),
+            nudge: None,
+            causes: Vec::new(),
+            fired: Vec::new(),
         };
         self.persons.insert(id, person);
+        if let Some(c) = self.pop.get_mut(usize::from(home.0)) {
+            *c += 1;
+        }
         if let Some(h) = self.households.get_mut(&hh) {
             h.members.insert(id);
         }
@@ -361,9 +539,64 @@ impl Simulation {
         let tpy = self.tpy();
         let next_birthday = born.0 + (age / tpy + 1) * tpy;
         self.schedule(SimTime(next_birthday), SimEvent::Birthday(id));
-        if content.stage(stage).is_some_and(|s| s.can_court) {
-            let wait = 1 + below(&mut rng, content.courtship.interval);
-            self.schedule_courtship(id, self.now.saturating_add(wait));
+        self.enter_stage(id, false);
+        id
+    }
+
+    /// Start the decision loop, pick a career and goals once a person's stage allows it.
+    pub(crate) fn enter_stage(&mut self, id: PersonId, announce: bool) {
+        let Some(p) = self.persons.get(&id) else {
+            return;
+        };
+        let stage = self.content.stage(p.stage);
+        let acts = stage.is_some_and(|s| s.can_work || s.can_court);
+        let works = stage.is_some_and(|s| s.can_work);
+        if works && p.occupation.is_none() {
+            self.assign_role(id, announce);
+        }
+        if acts {
+            if self
+                .persons
+                .get(&id)
+                .is_some_and(|p| p.decide_due.is_none())
+            {
+                // A fresh start: needs that drifted while they were a child are forgotten.
+                let now = self.now;
+                let content = Arc::clone(&self.content);
+                if let Some(p) = self.persons.get_mut(&id) {
+                    for (slot, def) in p.needs.iter_mut().zip(&content.needs) {
+                        if def.rate != 0 {
+                            *slot = NeedSlot {
+                                base: def.start,
+                                at: now,
+                            };
+                        }
+                    }
+                }
+            }
+            self.review_goals(id);
+            if self
+                .persons
+                .get(&id)
+                .is_some_and(|p| p.decide_due.is_none())
+            {
+                let mut rng = stream(
+                    self.seed,
+                    Purpose::Decision,
+                    id.0,
+                    salt(self.now, TAG_BIRTHDAY),
+                );
+                let wait = 1 + below(&mut rng, 2 * ie_types::DAY);
+                self.schedule_decide(id, self.now.saturating_add(wait));
+            }
+        }
+    }
+
+    pub(crate) fn schedule_decide(&mut self, id: PersonId, at: SimTime) {
+        let at = at.max(self.now);
+        if let Some(p) = self.persons.get_mut(&id) {
+            p.decide_due = Some(at);
+            self.queue.schedule(at, SimEvent::Decide(id));
         }
     }
 
@@ -371,40 +604,29 @@ impl Simulation {
         let Some(p) = self.persons.get(&id) else {
             return;
         };
-        let (born, old_stage, partner) = (p.born, p.stage, p.partner);
+        let (born, old_stage) = (p.born, p.stage);
         let new_stage = self.content.stage_for_age(self.now.saturating_since(born));
         let next = self.now.saturating_add(self.tpy());
         self.schedule(next, SimEvent::Birthday(id));
-        if new_stage == old_stage {
-            return;
-        }
-        if let Some(p) = self.persons.get_mut(&id) {
-            p.stage = new_stage;
-        }
-        let (was_courting, now_courting, adult) = {
-            let c = &self.content;
-            (
-                c.stage(old_stage).is_some_and(|s| s.can_court),
-                c.stage(new_stage).is_some_and(|s| s.can_court),
-                c.stage(new_stage).is_some_and(|s| s.coming_of_age),
-            )
-        };
-        if adult {
-            self.emit(
-                20,
-                EventKind::ComingOfAge { person: id },
-                &[(id, ParticipantRole::Actor)],
-            );
-        }
-        if now_courting && !was_courting && partner.is_none() {
-            let mut rng = stream(
-                self.seed,
-                Purpose::Mating,
-                id.0,
-                salt(self.now, TAG_BIRTHDAY),
-            );
-            let wait = 1 + below(&mut rng, self.content.courtship.interval);
-            self.schedule_courtship(id, self.now.saturating_add(wait));
+        if new_stage != old_stage {
+            if let Some(p) = self.persons.get_mut(&id) {
+                p.stage = new_stage;
+            }
+            if self
+                .content
+                .stage(new_stage)
+                .is_some_and(|s| s.coming_of_age)
+            {
+                self.emit(
+                    20,
+                    EventKind::ComingOfAge { person: id },
+                    &[(id, ParticipantRole::Actor)],
+                );
+                self.fire_on_event(ie_content::EventTrigger::ComingOfAge, id, None);
+            }
+            self.enter_stage(id, true);
+        } else {
+            self.review_goals(id);
         }
     }
 
@@ -463,115 +685,25 @@ impl Simulation {
         self.phi(a, b, self.content.courtship.kinship_depth)
     }
 
-    // ---- courtship --------------------------------------------------------------------
+    // ---- partnership -------------------------------------------------------------------
 
-    fn attraction(&self, from: &Person, to: &Person) -> u32 {
-        let c = &self.content.courtship;
-        let (fa, ta) = (
-            i64::from(self.age_years_at(from.born, self.now)),
-            i64::from(self.age_years_at(to.born, self.now)),
-        );
-        let target = if from.sex == Sex::Male {
-            i64::from(c.preferred_age_diff)
-        } else {
-            -i64::from(c.preferred_age_diff)
-        };
-        let age_term =
-            (1000 - (ta - fa - target).abs() * i64::from(c.age_penalty_per_year)).max(0) as u64;
-        let n = from.traits.len().min(to.traits.len()).max(1) as u64;
-        let diff: u64 = from
-            .traits
-            .iter()
-            .zip(&to.traits)
-            .map(|(x, y)| u64::from(x.abs_diff(*y)))
-            .sum();
-        let trait_term = 1000u64.saturating_sub(diff / n);
-        let (wa, wt) = (u64::from(c.weight_age), u64::from(c.weight_traits));
-        if wa + wt == 0 {
-            return 0;
+    /// Make two free people partners: they pair up, one household absorbs the other and
+    /// the woman starts her conception checks. Returns false if either was not free.
+    pub(crate) fn partner_up(&mut self, a: PersonId, b: PersonId, causes: Vec<CauseRef>) -> bool {
+        let free =
+            |s: &Simulation, x: PersonId| s.persons.get(&x).is_some_and(|p| p.partner.is_none());
+        if a == b || !free(self, a) || !free(self, b) {
+            return false;
         }
-        u32::try_from((wa * age_term + wt * trait_term) / (wa + wt)).unwrap_or(0)
-    }
-
-    fn on_courtship(&mut self, id: PersonId) {
-        let Some(p) = self.persons.get(&id) else {
-            return;
-        };
-        if p.courtship_due != Some(self.now) {
-            return;
-        }
-        if p.partner.is_some() || !self.content.stage(p.stage).is_some_and(|s| s.can_court) {
-            if let Some(p) = self.persons.get_mut(&id) {
-                p.courtship_due = None;
-            }
-            return;
-        }
-        let c = self.content.courtship.clone();
-        let mut rng = stream(self.seed, Purpose::Mating, id.0, salt(self.now, TAG_COURT));
-        // Candidates: opposite sex, free, old enough; attraction must clear the bar both ways.
-        let mut cands: Vec<(u32, PersonId)> = Vec::new();
-        for q in self.persons.values() {
-            if q.id == id
-                || q.sex == p.sex
-                || q.partner.is_some()
-                || !self.content.stage(q.stage).is_some_and(|s| s.can_court)
-            {
-                continue;
-            }
-            let (forward, back) = (self.attraction(p, q), self.attraction(q, p));
-            if forward >= c.min_attraction && back >= c.min_attraction {
-                cands.push((forward, q.id));
-            }
-        }
-        cands.sort_by_key(|(score, qid)| (std::cmp::Reverse(*score), *qid));
-        cands.truncate(usize::from(c.top_k));
-        let mut chosen: Option<(u32, PersonId)> = None;
-        while !cands.is_empty() {
-            let total: u64 = cands.iter().map(|(s, _)| u64::from(*s) + 1).sum();
-            let mut pick = below(&mut rng, total);
-            let mut at = 0;
-            for (i, (s, _)) in cands.iter().enumerate() {
-                let w = u64::from(*s) + 1;
-                if pick < w {
-                    at = i;
-                    break;
-                }
-                pick -= w;
-            }
-            let (score, qid) = cands.remove(at);
-            let taboo = (c.taboo_kinship * f64::from(KINSHIP_ONE)).round() as u32;
-            if self.kinship(id, qid) < taboo.max(1) {
-                chosen = Some((score, qid));
-                break;
-            }
-        }
-        let mut partnered = false;
-        if let Some((forward, qid)) = chosen {
-            let back = self.persons.get(&qid).map_or(0, |q| self.attraction(q, p));
-            let p_success = c.success * (f64::from(forward) / 1000.0) * (f64::from(back) / 1000.0);
-            if chance(&mut rng, p_success) {
-                self.partner_up(id, qid);
-                partnered = true;
-            }
-        }
-        if !partnered {
-            self.schedule_courtship(id, self.now.saturating_add(c.interval));
-        } else if let Some(p) = self.persons.get_mut(&id) {
-            p.courtship_due = None;
-        }
-    }
-
-    fn partner_up(&mut self, a: PersonId, b: PersonId) {
         let now = self.now;
         for (x, y) in [(a, b), (b, a)] {
             if let Some(p) = self.persons.get_mut(&x) {
                 p.partner = Some(y);
                 p.partner_since = now;
-                p.courtship_due = None;
             }
         }
-        let (Some(pa), Some(pb)) = (self.persons.get(&a), self.persons.get(&b)) else {
-            return;
+        let (Some(pa), Some(_)) = (self.persons.get(&a), self.persons.get(&b)) else {
+            return false;
         };
         let (woman, man) = if pa.sex == Sex::Female {
             (a, b)
@@ -582,21 +714,23 @@ impl Simulation {
             Residence::Patrilocal => (woman, man),
             Residence::Matrilocal => (man, woman),
         };
-        let _ = pb;
         let target_hh = self.persons.get(&host).map(|p| p.household);
         if let Some(hh) = target_hh {
             self.move_with_dependents(mover, hh);
         }
-        self.emit(
+        self.emit_with(
             40,
             EventKind::Partnered { a, b },
             &[(a, ParticipantRole::Actor), (b, ParticipantRole::Target)],
+            causes,
         );
         let interval = self.content.fertility.check_interval;
         self.schedule_conception(woman, now.saturating_add(interval));
+        self.fire_on_event(ie_content::EventTrigger::Partnered, a, Some(b));
+        true
     }
 
-    fn move_with_dependents(&mut self, id: PersonId, hh: HouseholdId) {
+    pub(crate) fn move_with_dependents(&mut self, id: PersonId, hh: HouseholdId) {
         let Some(p) = self.persons.get(&id) else {
             return;
         };
@@ -620,7 +754,7 @@ impl Simulation {
         }
     }
 
-    fn move_to_household(&mut self, id: PersonId, hh: HouseholdId) {
+    pub(crate) fn move_to_household(&mut self, id: PersonId, hh: HouseholdId) {
         let Some(home) = self.households.get(&hh).map(|h| h.home) else {
             return;
         };
@@ -631,15 +765,41 @@ impl Simulation {
         if old == hh {
             return;
         }
+        let from = p.location;
+        let occ = p.occupation;
         p.household = hh;
         p.location = home;
+        if from != home {
+            if let Some(r) = occ {
+                if let Some(c) = self
+                    .role_count
+                    .get_mut(usize::from(from.0))
+                    .and_then(|v| v.get_mut(usize::from(r)))
+                {
+                    *c = c.saturating_sub(1);
+                }
+                if let Some(c) = self
+                    .role_count
+                    .get_mut(usize::from(home.0))
+                    .and_then(|v| v.get_mut(usize::from(r)))
+                {
+                    *c += 1;
+                }
+            }
+            if let Some(c) = self.pop.get_mut(usize::from(from.0)) {
+                *c = c.saturating_sub(1);
+            }
+            if let Some(c) = self.pop.get_mut(usize::from(home.0)) {
+                *c += 1;
+            }
+        }
         self.remove_from_household(id, old);
         if let Some(h) = self.households.get_mut(&hh) {
             h.members.insert(id);
         }
     }
 
-    fn remove_from_household(&mut self, id: PersonId, hh: HouseholdId) {
+    pub(crate) fn remove_from_household(&mut self, id: PersonId, hh: HouseholdId) {
         let empty = self.households.get_mut(&hh).is_some_and(|h| {
             h.members.remove(&id);
             h.members.is_empty()
@@ -697,19 +857,13 @@ impl Simulation {
             }
             return;
         }
-        let living_children = p
-            .children
-            .iter()
-            .filter(|c| self.persons.contains_key(c))
-            .count();
-        let desire = if u32::try_from(living_children).unwrap_or(u32::MAX) >= f.ideal_family_size {
-            f.over_ideal_factor
-        } else {
-            1.0
-        };
+        let content = Arc::clone(&self.content);
+        let desire =
+            (self.run_num(&content.fertility_desire, id, None) as f64 / 1000.0).clamp(0.0, 1.0);
         let crowding = (1.0 - self.persons.len() as f64 / f64::from(f.carrying_capacity)).max(0.0);
-        let prob = self.fertility_at(age) * desire * crowding * (f64::from(p.health) / 1000.0);
-        let father = p.partner;
+        let health = self.persons.get(&id).map_or(0, |p| p.health);
+        let prob = self.fertility_at(age) * desire * crowding * (f64::from(health) / 1000.0);
+        let father = self.persons.get(&id).and_then(|p| p.partner);
         let mut rng = stream(
             self.seed,
             Purpose::Conception,
@@ -851,13 +1005,29 @@ impl Simulation {
             partner_since: SimTime::ZERO,
             pregnant_until: None,
             pregnancy_father: None,
-            courtship_due: None,
             conception_due: None,
             household: mother.household,
             location: mother.location,
             money: Money(0),
+            max_health: health,
+            needs: self.initial_needs(),
+            activity: None,
+            decide_due: None,
+            tags: Vec::new(),
+            occupation: None,
+            skill: 0,
+            reputation: 0,
+            memories: Vec::new(),
+            goals: Vec::new(),
+            rels: Vec::new(),
+            nudge: None,
+            causes: Vec::new(),
+            fired: Vec::new(),
         };
         self.persons.insert(id, child);
+        if let Some(c) = self.pop.get_mut(usize::from(mother.location.0)) {
+            *c += 1;
+        }
         if let Some(h) = self.households.get_mut(&mother.household) {
             h.members.insert(id);
         }
@@ -893,6 +1063,7 @@ impl Simulation {
             },
             &who,
         );
+        self.fire_on_event(ie_content::EventTrigger::Born, id, Some(mother_id));
     }
 
     // ---- death ------------------------------------------------------------------------
@@ -902,6 +1073,31 @@ impl Simulation {
             return;
         };
         self.remove_from_household(id, p.household);
+        if let Some(c) = self.pop.get_mut(usize::from(p.location.0)) {
+            *c = c.saturating_sub(1);
+        }
+        // The chain of causes: what is happening now, then what shaped the person's life.
+        let mut causes = self.ctx_causes.clone();
+        if causes.is_empty() {
+            causes.push(match cause {
+                DeathCause::Aging => CauseRef::Aging,
+                _ => CauseRef::Misfortune,
+            });
+        }
+        for c in &p.causes {
+            if !causes.contains(c) {
+                causes.push(*c);
+            }
+        }
+        causes.truncate(CAUSE_CAP + 1);
+        if let Some(r) = p.occupation
+            && let Some(c) = self
+                .role_count
+                .get_mut(usize::from(p.location.0))
+                .and_then(|v| v.get_mut(usize::from(r)))
+        {
+            *c = c.saturating_sub(1);
+        }
         let age_years = u16::try_from(self.age_years_at(p.born, self.now)).unwrap_or(u16::MAX);
         let record = HistoricalPerson {
             id,
@@ -922,11 +1118,17 @@ impl Simulation {
             frailty: p.frailty,
             stage: p.stage,
             location: p.location,
+            causes: causes.clone(),
         };
         self.dead.insert(id, record);
         self.stats.total_died += 1;
         self.stats.deaths_year += 1;
-        self.emit(
+        if self.possessed == Some(id) {
+            self.possessed = None;
+        }
+        self.watched.remove(&id);
+        self.pending.retain(|x| x.a != id && x.b != Some(id));
+        self.emit_with(
             50,
             EventKind::Died {
                 person: id,
@@ -934,22 +1136,20 @@ impl Simulation {
                 age_years,
             },
             &[(id, ParticipantRole::Victim)],
+            causes,
         );
 
-        // Widowed partner may court again after a delay.
+        // The widowed partner is free again.
         if let Some(q) = p.partner {
-            let delay = self.content.courtship.remarry_delay;
-            let can_court = self
-                .persons
-                .get(&q)
-                .is_some_and(|x| self.content.stage(x.stage).is_some_and(|s| s.can_court));
             if let Some(x) = self.persons.get_mut(&q) {
                 x.partner = None;
             }
-            if can_court {
-                self.schedule_courtship(q, self.now.saturating_add(delay.max(1)));
-            }
+            self.note_cause(
+                q,
+                CauseRef::Event(EventId(self.next_event.saturating_sub(1))),
+            );
         }
+        self.fire_on_event(ie_content::EventTrigger::Died, id, p.partner);
         self.inherit(&p);
         self.rehome_orphans(&p);
     }
@@ -1105,6 +1305,12 @@ impl Simulation {
             next_household: self.next_household,
             next_event: self.next_event,
             stats: self.stats,
+            places: self.places.clone(),
+            director: self.director.clone(),
+            next_instance: self.next_instance,
+            pending: self.pending.clone(),
+            possessed: self.possessed,
+            place_fired: self.place_fired.clone(),
         }
     }
 
@@ -1113,6 +1319,7 @@ impl Simulation {
         if s.content_hash != content.content_hash {
             return Err(SimError::ContentMismatch);
         }
+        let lookup = Arc::new(Lookup::new(&content));
         let sim = Simulation {
             content,
             seed: s.seed,
@@ -1126,7 +1333,23 @@ impl Simulation {
             next_event: s.next_event,
             stats: s.stats,
             events: Vec::new(),
+            lookup: Arc::clone(&lookup),
+            pop: Vec::new(),
+            role_count: Vec::new(),
+            depth: 0,
+            places: s.places,
+            director: s.director,
+            next_instance: s.next_instance,
+            pending: s.pending,
+            possessed: s.possessed,
+            place_fired: s.place_fired,
+            watched: BTreeSet::new(),
+            traces: BTreeMap::new(),
+            ctx_causes: Vec::new(),
+            draw: (SimTime::ZERO, 0),
         };
+        let mut sim = sim;
+        sim.recount_population();
         let problems = sim.check_invariants();
         if let Some(first) = problems.first() {
             return Err(SimError::BadSnapshot(first.clone()));

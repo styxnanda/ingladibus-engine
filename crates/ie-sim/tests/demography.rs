@@ -6,14 +6,14 @@ use std::sync::Arc;
 
 use ie_sim::{Simulation, Unlimited};
 
-fn hamlet() -> Arc<ie_content::ContentDb> {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/hamlet");
+fn napoleon() -> Arc<ie_content::ContentDb> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/napoleon");
     Arc::new(ie_content::load_pack(&dir).unwrap_or_else(|e| panic!("{e}")))
 }
 
 /// Population per decade for one seed, checking invariants every year.
 fn run(seed: u64, years: u32, check: bool) -> Vec<u32> {
-    let content = hamlet();
+    let content = napoleon();
     let tpy = content.calendar.ticks_per_year();
     let mut sim = Simulation::new(Arc::clone(&content), seed).unwrap();
     let start = sim.now();
@@ -47,11 +47,12 @@ struct Metrics {
     e16: f64,
     kids: f64,
     pop: usize,
+    founders: usize,
     gens: u32,
 }
 
 fn measure(seed: u64) -> Metrics {
-    let content = hamlet();
+    let content = napoleon();
     let tpy = content.calendar.ticks_per_year() as f64;
     let end = content
         .calendar
@@ -82,6 +83,7 @@ fn measure(seed: u64) -> Metrics {
         e16: s16 / n16.max(1.0),
         kids: kids / moms.max(1.0),
         pop: sim.living().count(),
+        founders: content.setup.founder_count as usize,
         gens,
     }
 }
@@ -94,7 +96,7 @@ fn bands_over_20_seeds() {
         let pass = (30.0..=45.0).contains(&m.e0)
             && (30.0..=45.0).contains(&m.e16)
             && (3.0..=6.0).contains(&m.kids)
-            && (15..=1000).contains(&m.pop)
+            && (m.founders * 3 / 10..=m.founders * 20).contains(&m.pop)
             && m.gens >= 10;
         eprintln!(
             "seed {seed}: e0 {:.1} e16 {:.1} kids {:.2} pop {} gens {} {}",

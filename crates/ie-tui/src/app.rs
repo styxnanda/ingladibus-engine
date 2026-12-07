@@ -25,6 +25,12 @@ pub enum Screen {
     Family,
     /// Full event history.
     History,
+    /// Why the selected person acts as they do.
+    Why,
+    /// Settlements.
+    Places,
+    /// Everything recorded about the selected person.
+    Legend,
 }
 
 /// Input mode.
@@ -122,8 +128,18 @@ impl Model {
                 },
             },
         ];
+        v.push(ViewRequest::Choices);
+        if self.screen == Screen::Places {
+            v.push(ViewRequest::Places);
+        }
         if let Some(id) = self.selected {
             v.push(ViewRequest::PersonCard(id));
+            if self.screen == Screen::Why {
+                v.push(ViewRequest::Explain(id));
+            }
+            if self.screen == Screen::Legend {
+                v.push(ViewRequest::Legend(id));
+            }
             if self.screen == Screen::Family {
                 v.push(ViewRequest::FamilyTree {
                     root: id,
@@ -156,6 +172,15 @@ impl Model {
             .filter(|r| q.is_empty() || fmt::row_name(&self.text, r).to_lowercase().contains(&q))
             .cloned()
             .collect()
+    }
+
+    /// The storylet choice waiting for the possessed person, if any.
+    #[must_use]
+    pub fn prompt(&self, views: &ViewSet) -> Option<ie_protocol::ChoicePrompt> {
+        match views.get(&ViewRequest::Choices) {
+            Some(View::Choices(v)) => v.first().cloned(),
+            _ => None,
+        }
     }
 
     /// Keep the cursor and selection consistent with the latest rows.
@@ -221,6 +246,7 @@ impl Model {
                     .saturating_add_signed(-delta)
                     .min(self.log.len().saturating_sub(1));
             }
+            Screen::Why | Screen::Places | Screen::Legend => {}
         }
     }
 
@@ -296,6 +322,56 @@ impl Model {
                 }
                 Vec::new()
             }
+            Some("possess") => {
+                let who = parts
+                    .next()
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .map(PersonId)
+                    .or(self.selected);
+                match who {
+                    Some(id) => vec![Effect::Send(Command::Possess(Some(id)))],
+                    None => {
+                        self.notice = Some("usage: :possess [person number]".into());
+                        Vec::new()
+                    }
+                }
+            }
+            Some("unpossess") => vec![Effect::Send(Command::Possess(None))],
+            Some("watch") => self
+                .selected
+                .map(|id| vec![Effect::Send(Command::Watch(id))])
+                .unwrap_or_default(),
+            Some("unwatch") => self
+                .selected
+                .map(|id| vec![Effect::Send(Command::Unwatch(id))])
+                .unwrap_or_default(),
+            Some("nudge") => {
+                let name = parts.next().unwrap_or("");
+                let action = self
+                    .text
+                    .actions
+                    .iter()
+                    .position(|a| a.eq_ignore_ascii_case(name))
+                    .and_then(|i| u16::try_from(i).ok());
+                let target = parts
+                    .next()
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .map(PersonId);
+                match (self.selected, action) {
+                    (Some(person), Some(action)) => vec![Effect::Send(Command::Nudge {
+                        person,
+                        action,
+                        target,
+                    })],
+                    _ => {
+                        self.notice = Some(format!(
+                            "usage: :nudge <action> [target id]; actions: {}",
+                            self.text.actions.join(", ")
+                        ));
+                        Vec::new()
+                    }
+                }
+            }
             Some("help" | "?") => {
                 self.help = true;
                 Vec::new()
@@ -314,6 +390,18 @@ impl Model {
             return Vec::new();
         }
         let speed = |s| vec![Effect::Send(Command::SetSpeed(s))];
+        if let (KeyCode::Char(c @ '1'..='9'), Some(p)) = (key.code, self.prompt(views)) {
+            let n = c as usize - '1' as usize;
+            if n < p.options.len()
+                && let Ok(choice) = u8::try_from(n)
+            {
+                return vec![Effect::Send(Command::ChooseStoryletOption {
+                    instance: p.instance,
+                    choice,
+                })];
+            }
+            return Vec::new();
+        }
         match key.code {
             KeyCode::Char(' ') => {
                 let cmd = if views.clock.paused {
@@ -339,6 +427,18 @@ impl Model {
                 self.tree_cursor = 0;
                 Vec::new()
             }
+            KeyCode::Char('w' | 'W') => {
+                self.screen = Screen::Why;
+                Vec::new()
+            }
+            KeyCode::Char('l' | 'L') => {
+                self.screen = Screen::Places;
+                Vec::new()
+            }
+            KeyCode::Char('g' | 'G') => {
+                self.screen = Screen::Legend;
+                Vec::new()
+            }
             KeyCode::Char('h' | 'H') => {
                 self.screen = Screen::History;
                 self.history_scroll = 0;
@@ -347,7 +447,10 @@ impl Model {
             KeyCode::Tab => {
                 self.screen = match self.screen {
                     Screen::People => Screen::Family,
-                    Screen::Family => Screen::History,
+                    Screen::Family => Screen::Why,
+                    Screen::Why => Screen::Legend,
+                    Screen::Legend => Screen::Places,
+                    Screen::Places => Screen::History,
                     Screen::History => Screen::People,
                 };
                 self.tree_cursor = 0;
@@ -381,7 +484,7 @@ impl Model {
                             self.tree_cursor = 0;
                         }
                     }
-                    Screen::History => {}
+                    _ => {}
                 }
                 Vec::new()
             }

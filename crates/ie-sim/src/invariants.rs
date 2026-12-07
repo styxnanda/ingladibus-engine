@@ -69,6 +69,69 @@ impl Simulation {
                 }
             }
         }
+        let mut pop = vec![0u32; self.places.len()];
+        let mut roles = vec![vec![0u32; self.content.roles.len()]; self.places.len()];
+        for (id, p) in &self.persons {
+            if p.needs.len() != self.content.needs.len() {
+                v.push(format!(
+                    "{id:?} has {} needs, expected {}",
+                    p.needs.len(),
+                    self.content.needs.len()
+                ));
+            }
+            if p.rels.len() > crate::model::REL_CAP
+                || p.memories.len() > crate::model::MEMORY_CAP
+                || p.goals.len() > crate::model::GOAL_CAP
+                || p.causes.len() > crate::model::CAUSE_CAP
+            {
+                v.push(format!("{id:?} exceeds a list cap"));
+            }
+            if p.rels.windows(2).any(|w| w[0].other >= w[1].other) {
+                v.push(format!("{id:?} relations are not sorted and unique"));
+            }
+            for r in &p.rels {
+                if r.other == *id {
+                    v.push(format!("{id:?} has a relation with themself"));
+                }
+            }
+            if p.health > p.max_health {
+                v.push(format!("{id:?} health above its maximum"));
+            }
+            if let Some(a) = p.occupation
+                && usize::from(a) >= self.content.roles.len()
+            {
+                v.push(format!("{id:?} has an unknown role"));
+            }
+            if let Some(c) = pop.get_mut(usize::from(p.location.0)) {
+                *c += 1;
+            }
+            if let Some(o) = p.occupation
+                && let Some(c) = roles
+                    .get_mut(usize::from(p.location.0))
+                    .and_then(|r| r.get_mut(usize::from(o)))
+            {
+                *c += 1;
+            }
+        }
+        if pop != self.pop {
+            v.push("per-place population counters are stale".to_string());
+        }
+        if roles != self.role_count {
+            v.push("per-place role counters are stale".to_string());
+        }
+        for pend in &self.pending {
+            if !self.persons.contains_key(&pend.a) {
+                v.push(format!(
+                    "pending choice {} is for a dead person",
+                    pend.instance
+                ));
+            }
+        }
+        if let Some(w) = self.possessed
+            && !self.persons.contains_key(&w)
+        {
+            v.push("possessed person is not alive".to_string());
+        }
         for (id, h) in &self.dead {
             if h.id != *id || h.died < h.born {
                 v.push(format!("{id:?} has an inconsistent historical record"));

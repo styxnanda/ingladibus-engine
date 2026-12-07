@@ -1,0 +1,158 @@
+# Person-scope: `a` is the person.
+
+[[storylet]]
+id = "fever"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "not a.has_tag('sick')"
+weight = "0.05 + (1 - a.health) * 0.1"
+effects = ["a.add_tag('sick', 60)", "a.health -= 0.2", "a.memory('illness', -0.3, 0.5)"]
+
+[[storylet]]
+id = "epidemic_fever"
+scope = "person"
+trigger = "periodic"
+period = "30d"
+requires = "a.place.has_modifier('epidemic') and not a.has_tag('sick')"
+weight = "0.05"
+tension = 1
+effects = ["a.add_tag('sick', 60)", "a.health -= 0.2", "a.memory('illness', -0.4, 0.6)"]
+
+[[storylet]]
+id = "fever_recovery"
+scope = "person"
+trigger = "periodic"
+period = "30d"
+requires = "a.has_tag('sick') and a.health > 0.3"
+weight = "0.6"
+effects = ["a.remove_tag('sick')"]
+
+[[storylet]]
+id = "fever_death"
+scope = "person"
+trigger = "periodic"
+period = "30d"
+requires = "a.has_tag('sick') and a.health < 0.25"
+weight = "0.5"
+effects = ["a.kill('fever')"]
+
+[[storylet]]
+id = "promotion"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.employed and a.age > 25 and a.reputation > -0.2"
+weight = "0.04 + a.trait('ambition') * 0.08"
+cooldown = "4y"
+effects = ["a.reputation += 0.15", "a.money += 2000", "a.skill += 0.1", "a.memory('promoted', 0.6, 0.6)"]
+chronicle = { importance = 35 }
+
+[[storylet]]
+id = "gambling_ruin"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.age > 18 and a.money > 3000"
+weight = "0.03 + (1 - a.trait('piety')) * 0.03"
+cooldown = "5y"
+tension = 5
+effects = ["a.money -= 4000", "a.reputation -= 0.05", "a.memory('ruin', -0.7, 0.8)"]
+chronicle = { importance = 40 }
+
+[[storylet]]
+id = "windfall"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.age > 18"
+weight = "0.03"
+cooldown = "5y"
+effects = ["a.money += 5000", "a.memory('windfall', 0.5, 0.4)"]
+chronicle = { importance = 25 }
+
+[[storylet]]
+id = "scandal"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.age > 18"
+weight = "0.02 + a.trait('ambition') * 0.02"
+cooldown = "4y"
+tension = 8
+effects = ["a.reputation -= 0.25", "a.memory('scandal', -0.7, 0.8)"]
+chronicle = { importance = 45 }
+
+[[storylet]]
+id = "patronage"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.reputation > 0.2 and a.age > 20"
+weight = "0.08"
+cooldown = "3y"
+effects = ["a.reputation += 0.1", "a.money += 3000"]
+chronicle = { importance = 30 }
+
+[[storylet]]
+id = "exile"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.reputation < -0.4"
+weight = "0.2"
+cooldown = "10y"
+tension = 10
+effects = ["a.travel_to('london')", "a.memory('exiled', -0.8, 0.9)", "a.reputation += 0.1"]
+chronicle = { importance = 55 }
+
+[[storylet]]
+id = "battle_death"
+scope = "person"
+trigger = "periodic"
+period = "30d"
+requires = "a.occupation == 'officer' and a.age < 50 and a.place.has_modifier('campaign')"
+weight = "0.03"
+tension = 3
+effects = ["a.kill('battle')"]
+
+[[storylet]]
+id = "campaign_glory"
+scope = "person"
+trigger = "periodic"
+period = "30d"
+requires = "a.occupation == 'officer' and a.age < 50 and a.place.has_modifier('campaign')"
+weight = "0.04"
+cooldown = "3y"
+effects = ["a.reputation += 0.3", "a.money += 1500", "a.skill += 0.1", "a.memory('glory', 0.9, 0.9)"]
+chronicle = { importance = 45 }
+
+[[storylet]]
+id = "hunting_accident"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.age > 14 and a.sex == 'male'"
+weight = "0.004"
+effects = ["a.kill('hunting_accident')"]
+
+[[storylet]]
+id = "holy_orders"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.trait('piety') > 0.7 and a.age > 35 and not a.occupation == 'cleric'"
+weight = "0.06"
+effects = ["a.set_occupation('cleric')", "a.reputation += 0.05"]
+chronicle = { importance = 35 }
+
+[[storylet]]
+id = "grand_tour"
+scope = "person"
+trigger = "periodic"
+period = "1y"
+requires = "a.single and a.age > 18 and a.age < 35 and a.money > 6000"
+weight = "0.05 + a.trait('ambition') * 0.05"
+cooldown = "6y"
+effects = ["a.travel_to('paris')", "a.reputation += 0.05", "a.money -= 1500"]
+chronicle = { importance = 30 }

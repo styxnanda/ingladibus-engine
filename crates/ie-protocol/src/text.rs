@@ -21,6 +21,20 @@ pub struct TextBundle {
     pub genes: Vec<String>,
     /// Location names indexed by `LocationId`.
     pub locations: Vec<String>,
+    /// Words (tags, ids) indexed by symbol id.
+    pub symbols: Vec<String>,
+    /// Need names indexed by need id.
+    pub needs: Vec<String>,
+    /// Action names indexed by action id.
+    pub actions: Vec<String>,
+    /// Goal names indexed by goal id.
+    pub goals: Vec<String>,
+    /// Role names indexed by role id.
+    pub roles: Vec<String>,
+    /// Storylet names indexed by storylet id.
+    pub storylets: Vec<String>,
+    /// Pack-defined causes of death, indexed by `DeathCause::Custom`.
+    pub causes: Vec<String>,
     /// All other text by key (months, seasons, causes of death...).
     pub text: BTreeMap<String, String>,
 }
@@ -33,6 +47,50 @@ impl TextBundle {
             .ok()
             .and_then(|i| self.names.get(i))
             .map_or("?", String::as_str)
+    }
+
+    /// Name from one of the id-indexed lists, or `?`.
+    #[must_use]
+    pub fn item(list: &[String], id: usize) -> &str {
+        list.get(id).map_or("?", String::as_str)
+    }
+
+    /// Resolve a chronicle template. `{a}`, `{b}` and `{place}` become names, and
+    /// `{pick: x | y | z}` chooses one alternative deterministically from `seed`.
+    #[must_use]
+    pub fn render(template: &str, a: &str, b: &str, place: &str, seed: u64) -> String {
+        let mut out = String::new();
+        let mut rest = template;
+        let mut n = 0u64;
+        while let Some(open) = rest.find('{') {
+            out.push_str(&rest[..open]);
+            let Some(close) = rest[open..].find('}') else {
+                out.push_str(&rest[open..]);
+                return out;
+            };
+            let inner = &rest[open + 1..open + close];
+            match inner {
+                "a" => out.push_str(a),
+                "b" => out.push_str(b),
+                "place" => out.push_str(place),
+                _ => {
+                    if let Some(alts) = inner.strip_prefix("pick:") {
+                        let list: Vec<&str> = alts.split('|').map(str::trim).collect();
+                        let h = seed
+                            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                            .wrapping_add(n.wrapping_mul(0xBF58_476D_1CE4_E5B9));
+                        let i = usize::try_from((h >> 33) % list.len().max(1) as u64).unwrap_or(0);
+                        out.push_str(list.get(i).copied().unwrap_or(""));
+                        n += 1;
+                    } else {
+                        out.push_str(&rest[open..=open + close]);
+                    }
+                }
+            }
+            rest = &rest[open + close + 1..];
+        }
+        out.push_str(rest);
+        out
     }
 
     /// Text for a key, or the key itself if missing.

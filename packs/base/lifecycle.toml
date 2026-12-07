@@ -43,19 +43,13 @@ check_interval = "30d"
 pregnancy_duration = "270d"
 twins_chance = 0.012
 postpartum = "365d"
-ideal_family_size = 5
-over_ideal_factor = 0.3
+desire = "1 - clamp((count(self.children where it.alive) - 4) * 0.2, 0, 0.7)"
 carrying_capacity = 400
 
 [courtship]
-interval = "30d"
-preferred_age_diff = 2
-age_penalty_per_year = 60
-weight_age = 400
-weight_traits = 600
+attraction = "clamp(0.4 * (1 - abs(target.age - self.age) * 0.05) + 0.6 * (1 - (abs(self.trait('ambition') - target.trait('ambition')) + abs(self.trait('sociability') - target.trait('sociability')) + abs(self.trait('piety') - target.trait('piety')) + abs(self.trait('courage') - target.trait('courage'))) / 2) + 0.15 * clamp(self.rel(target).affinity, 0, 1), 0, 1)"
 min_attraction = 350
-success = 0.5
-top_k = 3
+success = 0.9
 taboo_kinship = 0.0625
 kinship_depth = 6
 remarry_delay = "1y"

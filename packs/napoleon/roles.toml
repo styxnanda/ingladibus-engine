@@ -1,0 +1,39 @@
+[[role]]
+id = "officer"
+wage = 45
+min_age = "18y"
+hereditary = true
+fit = "0.2 + self.trait('courage') * 0.5 + self.trait('strength') * 0.3"
+
+[[role]]
+id = "courtier"
+wage = 35
+min_age = "16y"
+fit = "0.2 + self.trait('sociability') * 0.6 + self.trait('ambition') * 0.2"
+
+[[role]]
+id = "landowner"
+wage = 28
+min_age = "18y"
+hereditary = true
+fit = "0.4 + self.money / 40000"
+
+[[role]]
+id = "cleric"
+wage = 22
+min_age = "20y"
+fit = "0.05 + self.trait('piety') * 0.8"
+
+[[role]]
+id = "diplomat"
+wage = 55
+min_age = "25y"
+slots = 3
+fit = "0.1 + self.trait('intelligence') * 0.6 + self.trait('sociability') * 0.2"
+
+[[role]]
+id = "minister"
+wage = 65
+min_age = "30y"
+slots = 2
+fit = "0.05 + self.trait('intelligence') * 0.5 + self.trait('ambition') * 0.4"

@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use ie_sim::{Simulation, Unlimited};
 
-fn hamlet() -> Arc<ie_content::ContentDb> {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/hamlet");
+fn napoleon() -> Arc<ie_content::ContentDb> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/napoleon");
     Arc::new(ie_content::load_pack(&dir).unwrap_or_else(|e| panic!("{e}")))
 }
 
@@ -18,7 +18,7 @@ fn hex(h: [u8; 32]) -> String {
 
 /// Hashes at years 10, 25 and 50; `roundtrip` saves and restores through postcard every 7 years.
 fn hashes(seed: u64, roundtrip: bool) -> Vec<String> {
-    let content = hamlet();
+    let content = napoleon();
     let tpy = content.calendar.ticks_per_year();
     let mut sim = Simulation::new(Arc::clone(&content), seed).unwrap();
     let start = sim.now();
@@ -58,12 +58,12 @@ fn check_golden(name: &str, seed: u64) {
 
 #[test]
 fn golden_seed_1() {
-    check_golden("hamlet_seed1_50y.hash", 1);
+    check_golden("napoleon_seed1_50y.hash", 1);
 }
 
 #[test]
 fn golden_seed_2() {
-    check_golden("hamlet_seed2_50y.hash", 2);
+    check_golden("napoleon_seed2_50y.hash", 2);
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn budgeted_advance_matches_unlimited() {
             self.1.is_multiple_of(self.0)
         }
     }
-    let content = hamlet();
+    let content = napoleon();
     let tpy = content.calendar.ticks_per_year();
     let mut a = Simulation::new(Arc::clone(&content), 3).unwrap();
     let mut b = Simulation::new(Arc::clone(&content), 3).unwrap();

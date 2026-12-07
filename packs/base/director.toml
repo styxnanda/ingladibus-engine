@@ -1,0 +1,26 @@
+[director]
+tick = "30d"
+base = 30
+wave_period = "8y"
+wave_amplitude = 20
+decay = 4
+
+[[director.stagnation_checks]]
+metric = "population_growth_10y"
+below = -0.35
+inject_tags = ["relief", "immigration"]
+
+[[director.stagnation_checks]]
+metric = "population_growth_10y"
+above = 1.5
+inject_tags = ["hardship", "disease"]
+
+[[director.stagnation_checks]]
+metric = "gini_wealth"
+above = 0.85
+inject_tags = ["unrest"]
+
+[[director.stagnation_checks]]
+metric = "notable_events_last_5y"
+below = 3
+inject_tags = ["opportunity", "conflict"]

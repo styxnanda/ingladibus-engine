@@ -7,9 +7,12 @@ mod text;
 mod view;
 
 pub use command::{Command, Speed};
-pub use event::{DeathCause, DomainEvent, EventId, EventKind, Participant, ParticipantRole, Sex};
+pub use event::{
+    CauseRef, DeathCause, DomainEvent, EventId, EventKind, Participant, ParticipantRole, Sex,
+};
 pub use text::TextBundle;
 pub use view::{
-    AncestorNode, ClockView, PeopleSort, PersonCardView, PersonRow, SummaryView, TreeNode,
-    TreeView, View, ViewKey, ViewRequest, ViewSet,
+    ActivityView, AncestorNode, ChoicePrompt, ClockView, ExplainView, MemoryView, OptionTrace,
+    PeopleSort, PersonCardView, PersonRow, PlaceView, RelView, SummaryView, TreeNode, TreeView,
+    View, ViewKey, ViewRequest, ViewSet,
 };
