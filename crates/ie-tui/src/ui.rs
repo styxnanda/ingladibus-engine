@@ -148,11 +148,13 @@ pub fn draw(f: &mut Frame, model: &Model, views: &ViewSet) {
     let [top, body, log, bar] = Layout::vertical([
         Constraint::Length(4),
         Constraint::Min(8),
-        Constraint::Length(if model.screen == Screen::History {
-            0
-        } else {
-            7
-        }),
+        Constraint::Length(
+            if matches!(model.screen, Screen::History | Screen::Why | Screen::Legend) {
+                0
+            } else {
+                7
+            },
+        ),
         Constraint::Length(1),
     ])
     .areas(area);
@@ -161,14 +163,148 @@ pub fn draw(f: &mut Frame, model: &Model, views: &ViewSet) {
         Screen::People => draw_people(f, body, model, views),
         Screen::Family => draw_family(f, body, model, views),
         Screen::History => draw_history(f, body, model),
+        Screen::Why => draw_why(f, body, model, views),
+        Screen::Places => draw_places(f, body, model, views),
+        Screen::Legend => draw_legend(f, body, model, views),
     }
-    if model.screen != Screen::History {
+    if !matches!(model.screen, Screen::History | Screen::Why | Screen::Legend) {
         draw_log(f, log, model);
     }
     draw_bar(f, bar, model);
+    if let Some(p) = model.prompt(views) {
+        draw_prompt(f, area, model, &p);
+    }
     if model.help {
         draw_help(f, area);
     }
+}
+
+fn draw_prompt(f: &mut Frame, area: Rect, model: &Model, p: &ie_protocol::ChoicePrompt) {
+    let t = &model.text;
+    let w = 70.min(area.width);
+    let h = (p.options.len() as u16 + 5).min(area.height);
+    let r = Rect::new(
+        area.x + (area.width - w) / 2,
+        area.y + (area.height - h) / 2,
+        w,
+        h,
+    );
+    let story = t
+        .storylets
+        .get(usize::from(p.storylet))
+        .map_or("?", String::as_str);
+    let mut lines = vec![Line::styled(
+        story.replace("{place}", ""),
+        Style::new().fg(Color::Yellow),
+    )];
+    if let Some(o) = p.other {
+        lines.push(Line::from(format!("with person {}", o.0)));
+    }
+    for (i, key) in p.options.iter().enumerate() {
+        lines.push(Line::from(format!("  [{}] {}", i + 1, t.text(key))));
+    }
+    f.render_widget(Clear, r);
+    f.render_widget(
+        Paragraph::new(lines).block(block(" YOUR CHOICE ".into())),
+        r,
+    );
+}
+
+fn draw_why(f: &mut Frame, area: Rect, model: &Model, views: &ViewSet) {
+    let t = &model.text;
+    let view = model
+        .selected
+        .and_then(|id| match views.get(&ViewRequest::Explain(id)) {
+            Some(View::Explain(Some(e))) => Some(e),
+            _ => None,
+        });
+    let mut lines = Vec::new();
+    match view {
+        None => lines.push(Line::from("Select a person (P), then press W.")),
+        Some(e) => {
+            lines.push(Line::styled(
+                format!(
+                    "{} — {}",
+                    fmt::row_name(t, &e.person),
+                    if e.recomputed {
+                        "what they would do now"
+                    } else {
+                        "last decision"
+                    }
+                ),
+                Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            ));
+            for (i, o) in e.options.iter().enumerate() {
+                let mark = if e.chosen == Some(i) { "►" } else { " " };
+                let target = o.target.map_or(String::new(), |p| format!(" → {}", p.0));
+                lines.push(Line::from(format!(
+                    "{mark} {:<20}{target} score {:>4} bonus {:>+5}",
+                    t.actions
+                        .get(usize::from(o.action))
+                        .map_or("?", String::as_str),
+                    o.score,
+                    o.bonus
+                )));
+                for (label, raw, out) in &o.factors {
+                    lines.push(Line::styled(
+                        format!("      {label:<24} input {raw:>5} → {out:>5}"),
+                        Style::new().fg(DIM),
+                    ));
+                }
+            }
+            lines.push(Line::from(format!("roll {}", e.roll)));
+        }
+    }
+    f.render_widget(Paragraph::new(lines).block(block(" WHY? ".into())), area);
+}
+
+fn draw_places(f: &mut Frame, area: Rect, model: &Model, views: &ViewSet) {
+    let t = &model.text;
+    let mut lines = vec![Line::styled(
+        format!(
+            "{:<16}{:>6}{:>8}{:>7}{:>7}  modifiers",
+            "place", "pop", "food", "price", "prosp"
+        ),
+        Style::new().fg(Color::Cyan),
+    )];
+    if let Some(View::Places(ps)) = views.get(&ViewRequest::Places) {
+        for p in ps {
+            let mods: Vec<&str> = p
+                .modifiers
+                .iter()
+                .map(|m| t.symbols.get(*m as usize).map_or("?", String::as_str))
+                .collect();
+            lines.push(Line::from(format!(
+                "{:<16}{:>6}{:>8}{:>7}{:>7}  {}",
+                fmt::location_name(t, p.id),
+                p.population,
+                p.food,
+                p.food_price,
+                p.prosperity,
+                mods.join(", ")
+            )));
+        }
+    }
+    f.render_widget(Paragraph::new(lines).block(block(" PLACES ".into())), area);
+}
+
+fn draw_legend(f: &mut Frame, area: Rect, model: &Model, views: &ViewSet) {
+    let mut lines = Vec::new();
+    if let Some(id) = model.selected
+        && let Some(View::Legend(evs)) = views.get(&ViewRequest::Legend(id))
+    {
+        for e in evs {
+            lines.push(Line::from(format!(
+                "{}  {}",
+                date_of(model, views, e.time),
+                fmt::event_text(&model.text, e)
+            )));
+        }
+    }
+    if lines.is_empty() {
+        lines.push(Line::from("Nothing recorded (or no one selected)."));
+    }
+    f.render_widget(Paragraph::new(lines).block(block(" LEGEND ".into())), area);
 }
 
 fn draw_top(f: &mut Frame, area: Rect, model: &Model, views: &ViewSet) {
@@ -201,6 +337,12 @@ fn draw_top(f: &mut Frame, area: Rect, model: &Model, views: &ViewSet) {
             tabs(Screen::People, " [P]eople "),
             Span::raw(" "),
             tabs(Screen::Family, " [F]amily "),
+            Span::raw(" "),
+            tabs(Screen::Why, " [W]hy "),
+            Span::raw(" "),
+            tabs(Screen::Legend, " Le[g]end "),
+            Span::raw(" "),
+            tabs(Screen::Places, " [L] Places "),
             Span::raw(" "),
             tabs(Screen::History, " [H]istory "),
         ]),
@@ -349,6 +491,44 @@ fn card_lines(model: &Model, c: &PersonCardView) -> Vec<Line<'static>> {
         )));
     }
     v.push(Line::from(format!(
+        "Role {}  skill {}  reputation {}",
+        c.occupation
+            .and_then(|r| t.roles.get(usize::from(r)))
+            .map_or("none", String::as_str),
+        c.skill.get(),
+        c.reputation
+    )));
+    if let Some(a) = &c.activity {
+        v.push(Line::from(format!(
+            "Doing: {}",
+            t.actions
+                .get(usize::from(a.action))
+                .map_or("?", String::as_str)
+        )));
+    }
+    if !c.needs.is_empty() {
+        let n: Vec<String> = c
+            .needs
+            .iter()
+            .map(|(i, p)| {
+                format!(
+                    "{} {}",
+                    t.needs.get(usize::from(*i)).map_or("?", String::as_str),
+                    p.get()
+                )
+            })
+            .collect();
+        v.push(Line::from(format!("Needs: {}", n.join(", "))));
+    }
+    if !c.goals.is_empty() {
+        let g: Vec<&str> = c
+            .goals
+            .iter()
+            .map(|i| t.goals.get(usize::from(*i)).map_or("?", String::as_str))
+            .collect();
+        v.push(Line::from(format!("Goals: {}", g.join(", "))));
+    }
+    v.push(Line::from(format!(
         "Health {}  Inbreeding burden {}",
         c.health.get(),
         c.frailty.get()
@@ -477,7 +657,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         "Enter        open family tree / re-root on a relative",
         "Tab P F H    switch screen",
         "/            filter by name (living and dead); Esc clears",
-        ":            command line: save, goto N, help, quit, wq",
+        ":  commands: save goto possess unpossess nudge watch wq",
         "q            quit (asks whether to save)",
         "",
         "Years are 360 days. x1 is one simulated day per second.",

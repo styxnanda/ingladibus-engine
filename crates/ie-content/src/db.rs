@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use ie_expr::Symbols;
 use ie_types::{Calendar, LocationId, NameId, StageId};
 
 /// A pack that took part in the load.
@@ -69,10 +70,6 @@ pub struct FertilityDef {
     pub twins_chance: f64,
     /// Time after a birth before the next conception check.
     pub postpartum: u64,
-    /// Living children after which desire for more drops.
-    pub ideal_family_size: u32,
-    /// Conception multiplier once the ideal family size is reached.
-    pub over_ideal_factor: f64,
     /// Population at which conception reaches zero (MVP1 stand-in for resource limits).
     pub carrying_capacity: u32,
 }
@@ -89,22 +86,10 @@ pub enum Residence {
 /// Courtship and partnership rules (docs/05 §3).
 #[derive(Clone, PartialEq, Debug)]
 pub struct CourtshipDef {
-    /// Time between courtship attempts.
-    pub interval: u64,
-    /// Preferred age of a partner relative to one's own, in years (signed by sex in the sim).
-    pub preferred_age_diff: i32,
-    /// Attraction lost per year away from the preferred difference (permille).
-    pub age_penalty_per_year: u32,
-    /// Weight of the age term.
-    pub weight_age: u32,
-    /// Weight of the trait-similarity term.
-    pub weight_traits: u32,
-    /// Both sides need at least this attraction (permille).
+    /// Attraction (0..=1000) a person needs to feel before a court action can succeed.
     pub min_attraction: u32,
     /// Base chance per attempt that a chosen pair partners.
     pub success: f64,
-    /// Choose among this many best candidates.
-    pub top_k: u8,
     /// Kinship coefficient at or above which partnering is forbidden.
     pub taboo_kinship: f64,
     /// Generations considered when computing kinship.
@@ -260,8 +245,32 @@ pub struct ContentDb {
     pub locations: Vec<LocationDef>,
     /// Initial setup.
     pub setup: SetupDef,
-    /// Display text by key.
+    /// Display text by key, English (the fallback language).
     pub text: BTreeMap<String, String>,
+    /// Display text per language code (`en`, `id`...).
+    pub texts: BTreeMap<String, BTreeMap<String, String>>,
+    /// Needs.
+    pub needs: Vec<crate::defs2::NeedDef>,
+    /// Actions.
+    pub actions: Vec<crate::defs2::ActionDef>,
+    /// Roles.
+    pub roles: Vec<crate::defs2::RoleDef>,
+    /// Goals.
+    pub goals: Vec<crate::defs2::GoalDef>,
+    /// Storylets.
+    pub storylets: Vec<crate::defs2::StoryletDef>,
+    /// Director settings.
+    pub director: crate::defs2::DirectorDef,
+    /// Economy settings.
+    pub economy: crate::defs2::EconomyDef,
+    /// How attracted `self` is to `target`, 0..=1 (docs/05 §4).
+    pub attraction: ie_expr::Program,
+    /// How much `self` (a woman) wants another child now, 0..=1.
+    pub fertility_desire: ie_expr::Program,
+    /// Interned words used by expressions and tags.
+    pub symbols: Symbols,
+    /// Pack-defined causes of death, from `kill('...')` effects.
+    pub causes: Vec<String>,
 }
 
 impl ContentDb {

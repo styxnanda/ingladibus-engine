@@ -1,0 +1,180 @@
+# Settlement-scope storylets: weather, plague, war levies, festivals. They only set modifiers
+# and stocks; person-scope storylets react to the modifiers.
+
+[[storylet]]
+id = "bad_harvest"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+months = [9]
+requires = "not place.has_modifier('drought')"
+weight = "0.14"
+cooldown = "3y"
+tension = 20
+effects = ["place.add_modifier('drought', 270)", "place.food -= 1500"]
+chronicle = { importance = 55 }
+
+[[storylet]]
+id = "good_harvest"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+months = [9]
+requires = "not place.has_modifier('drought')"
+weight = "0.18"
+tension = -10
+effects = ["place.food += 1500", "place.prosperity += 0.03"]
+chronicle = { importance = 30 }
+
+[[storylet]]
+id = "famine"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+months = [1, 2, 3]
+requires = "place.has_modifier('drought') and place.food < 2500 and not place.has_modifier('famine')"
+weight = "0.6"
+tension = 35
+effects = ["place.add_modifier('famine', 120)", "place.prosperity -= 0.05"]
+chronicle = { importance = 70 }
+
+[[storylet]]
+id = "typhus_outbreak"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+months = [3, 4, 5, 6, 7, 8]
+requires = "not place.has_modifier('epidemic') and place.population > 15"
+weight = "0.07"
+cooldown = "4y"
+tension = 30
+effects = ["place.add_modifier('epidemic', 150)"]
+chronicle = { importance = 65 }
+
+[[storylet]]
+id = "hard_winter"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+months = [12]
+weight = "0.10"
+tension = 10
+effects = ["place.add_modifier('freeze', 90)", "place.food -= 600"]
+chronicle = { importance = 40 }
+
+[[storylet]]
+id = "grand_ball"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+months = [1, 2, 11]
+requires = "place.population > 10"
+weight = "0.45"
+tension = -5
+effects = ["place.add_modifier('festival', 20)"]
+chronicle = { importance = 25 }
+
+[[storylet]]
+id = "imperial_visit"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+weight = "0.05"
+cooldown = "5y"
+tension = -5
+effects = ["place.add_modifier('festival', 15)", "place.prosperity += 0.04"]
+chronicle = { importance = 45 }
+
+[[storylet]]
+id = "war_levy"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+requires = "not place.has_modifier('campaign')"
+weight = "0.09"
+cooldown = "2y"
+tension = 35
+effects = ["place.add_modifier('campaign', 200)"]
+chronicle = { importance = 60 }
+
+[[storylet]]
+id = "city_fire"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+weight = "0.03"
+tension = 15
+effects = ["place.add_modifier('fire', 30)", "place.prosperity -= 0.05", "place.food -= 800"]
+chronicle = { importance = 50 }
+
+[[storylet]]
+id = "highway_bandits"
+scope = "settlement"
+trigger = "periodic"
+period = "1y"
+weight = "0.06"
+tension = 10
+effects = ["place.add_modifier('bandits', 120)"]
+chronicle = { importance = 35 }
+
+# ---- the director's toolbox ----
+
+[[storylet]]
+id = "grain_relief"
+scope = "settlement"
+trigger = "director"
+tags = ["relief"]
+weight = "1"
+tension = -15
+effects = ["place.food += 4000"]
+chronicle = { importance = 40 }
+
+[[storylet]]
+id = "refugees_arrive"
+scope = "settlement"
+trigger = "director"
+tags = ["immigration"]
+weight = "1"
+tension = 5
+effects = ["place.immigrate(6)"]
+chronicle = { importance = 45 }
+
+[[storylet]]
+id = "wasting_sickness"
+scope = "settlement"
+trigger = "director"
+tags = ["hardship", "disease"]
+weight = "1"
+tension = 30
+effects = ["place.add_modifier('epidemic', 120)"]
+chronicle = { importance = 60 }
+
+[[storylet]]
+id = "bread_riots"
+scope = "settlement"
+trigger = "director"
+tags = ["unrest"]
+weight = "1"
+tension = 25
+effects = ["place.add_modifier('unrest', 90)", "place.prosperity -= 0.05"]
+chronicle = { importance = 55 }
+
+[[storylet]]
+id = "boom_years"
+scope = "settlement"
+trigger = "director"
+tags = ["opportunity"]
+weight = "1"
+tension = -10
+effects = ["place.prosperity += 0.06", "place.add_modifier('festival', 20)"]
+chronicle = { importance = 35 }
+
+[[storylet]]
+id = "border_crisis"
+scope = "settlement"
+trigger = "director"
+tags = ["conflict"]
+weight = "1"
+tension = 30
+effects = ["place.add_modifier('campaign', 150)", "place.add_modifier('hot_tempers', 200)"]
+chronicle = { importance = 55 }

@@ -58,6 +58,23 @@ pub fn stream(root_seed: u64, purpose: Purpose, entity: u64, salt: u64) -> ChaCh
     ChaCha8Rng::from_seed(*blake3::hash(&key).as_bytes())
 }
 
+/// A cheap one-shot draw in `[0, 1)` for bulk rolls where building a full stream would
+/// dominate the cost (SplitMix64 over the four inputs). Same inputs, same value, everywhere.
+#[must_use]
+pub fn roll(root_seed: u64, purpose: Purpose, entity: u64, salt: u64) -> f64 {
+    let mut z = root_seed
+        ^ purpose.as_u64().wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ entity.wrapping_mul(0xBF58_476D_1CE4_E5B9)
+        ^ salt.wrapping_mul(0x94D0_49BB_1331_11EB);
+    for _ in 0..2 {
+        z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+    }
+    (z >> 11) as f64 * (1.0 / 9_007_199_254_740_992.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

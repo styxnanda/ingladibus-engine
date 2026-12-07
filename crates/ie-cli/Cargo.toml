@@ -19,6 +19,8 @@ ie-host.workspace = true
 ie-tui.workspace = true
 ie-sim.workspace = true
 ie-persist.workspace = true
+ie-tales.workspace = true
+ie-expr.workspace = true
 clap.workspace = true
 
 [lints]

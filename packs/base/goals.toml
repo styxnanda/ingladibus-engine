@@ -1,0 +1,27 @@
+[[goal]]
+id = "raise_family"
+desirability = "self.trait('sociability') * 0.5 + 0.4"
+satisfied = "count(self.children where it.alive) >= 4"
+[[goal.method]]
+when = "self.single"
+actions = ["court", "socialize"]
+[[goal.method]]
+when = "true"
+actions = ["care_for_child", "work"]
+
+[[goal]]
+id = "gain_wealth"
+desirability = "self.trait('ambition') * 0.9"
+satisfied = "self.money >= 60000"
+[[goal.method]]
+when = "true"
+actions = ["work", "travel"]
+
+[[goal]]
+id = "gain_standing"
+min_age = "18y"
+desirability = "self.trait('ambition') * 0.5 + self.trait('sociability') * 0.4"
+satisfied = "self.reputation >= 0.6"
+[[goal.method]]
+when = "true"
+actions = ["socialize", "work"]

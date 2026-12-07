@@ -77,22 +77,16 @@ pub struct RawFertility {
     pub pregnancy_duration: String,
     pub twins_chance: f64,
     pub postpartum: String,
-    pub ideal_family_size: u32,
-    pub over_ideal_factor: f64,
+    pub desire: String,
     pub carrying_capacity: u32,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawCourtship {
-    pub interval: String,
-    pub preferred_age_diff: i32,
-    pub age_penalty_per_year: u32,
-    pub weight_age: u32,
-    pub weight_traits: u32,
+    pub attraction: String,
     pub min_attraction: u32,
     pub success: f64,
-    pub top_k: u8,
     pub taboo_kinship: f64,
     pub kinship_depth: u8,
     pub remarry_delay: String,

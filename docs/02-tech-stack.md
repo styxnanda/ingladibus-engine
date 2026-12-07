@@ -93,7 +93,7 @@ opt-level = 2                # dependencies fast even in debug builds
 |---|---|
 | `typst` (library; pin the version, keep it behind a `PdfBackend` trait) | PDF output for Tales. Pure Rust; fallbacks are the `typst` CLI or `genpdf`. See `15-tales.md` §11. |
 | `directories` | Per-OS data, config and log directories. |
-| `include_dir` | Embed the `base` and `hamlet` packs in the binary. |
+| `include_dir` | Embed the `base` and `napoleon` packs in the binary. |
 | `unicode-normalization`, `unicode-segmentation` | NFC normalization and grapheme-safe truncation in `sanitize_filename()`. |
 
 ### CLI, logging, errors

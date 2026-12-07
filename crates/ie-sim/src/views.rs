@@ -1,15 +1,15 @@
 //! Building views from the world (docs/09 §3). Cost is proportional to what is asked for.
 
 use ie_protocol::{
-    AncestorNode, PeopleSort, PersonCardView, PersonRow, SummaryView, TreeNode, TreeView, View,
-    ViewRequest,
+    ActivityView, AncestorNode, ChoicePrompt, MemoryView, PeopleSort, PersonCardView, PersonRow,
+    PlaceView, RelView, SummaryView, TreeNode, TreeView, View, ViewRequest,
 };
 use ie_types::{Permille, PersonId};
 
 use crate::sim::Simulation;
 
 impl Simulation {
-    fn row(&self, id: PersonId) -> Option<PersonRow> {
+    pub(crate) fn row(&self, id: PersonId) -> Option<PersonRow> {
         if let Some(p) = self.persons.get(&id) {
             return Some(PersonRow {
                 id,
@@ -81,7 +81,7 @@ impl Simulation {
 
     /// Answer one view request.
     #[must_use]
-    pub fn build_view(&self, req: &ViewRequest) -> View {
+    pub fn build_view(&mut self, req: &ViewRequest) -> View {
         match req {
             ViewRequest::Summary => {
                 let coa = self.content.coming_of_age_age();
@@ -92,6 +92,9 @@ impl Simulation {
                     deaths_this_year: self.stats.deaths_year,
                     total_born: self.stats.total_born,
                     total_died: self.stats.total_died,
+                    tension: u16::try_from(self.director.tension.clamp(0, 100) * 10).unwrap_or(0),
+                    possessed: self.possessed,
+                    awaiting_choice: !self.pending.is_empty(),
                     ..SummaryView::default()
                 };
                 for p in self.persons.values() {
@@ -133,6 +136,11 @@ impl Simulation {
                 View::People(rows)
             }
             ViewRequest::PersonCard(id) => View::PersonCard(self.card(*id).map(Box::new)),
+            ViewRequest::Explain(id) => View::Explain(self.explain_now(*id).map(Box::new)),
+            ViewRequest::Places => View::Places(self.place_views()),
+            ViewRequest::Choices => View::Choices(self.choice_prompts()),
+            // The legend is built from the event log, which only the host can read.
+            ViewRequest::Legend(_) => View::Legend(Vec::new()),
             ViewRequest::FamilyTree { root, up, down } => {
                 let tree = match (self.ancestors(*root, *up), self.descendants(*root, *down)) {
                     (Some(ancestors), Some(descendants)) => Some(Box::new(TreeView {
@@ -171,6 +179,55 @@ impl Simulation {
                 )
                 .unwrap_or(u32::MAX),
                 pregnant_until: p.pregnant_until,
+                occupation: p.occupation,
+                skill: pm(p.skill),
+                reputation: p.reputation,
+                needs: (0..p.needs.len())
+                    .map(|n| (u16::try_from(n).unwrap_or(0), pm(self.need_value(id, n))))
+                    .collect(),
+                goals: p.goals.clone(),
+                activity: p.activity.map(|a| ActivityView {
+                    action: a.action,
+                    target: a.target.and_then(|t| self.row(t)),
+                    ends: a.ends,
+                }),
+                tags: p
+                    .tags
+                    .iter()
+                    .filter(|(_, e)| *e == 0 || *e > self.now.0)
+                    .map(|(s, _)| *s)
+                    .collect(),
+                memories: p
+                    .memories
+                    .iter()
+                    .rev()
+                    .map(|m| MemoryView {
+                        kind: m.kind,
+                        other: m.other,
+                        valence: m.valence,
+                        when: m.when,
+                    })
+                    .collect(),
+                relations: {
+                    let mut r: Vec<_> = p.rels.iter().collect();
+                    r.sort_by_key(|r| {
+                        (
+                            std::cmp::Reverse(i32::from(r.affinity).abs() + i32::from(r.fam)),
+                            r.other,
+                        )
+                    });
+                    r.into_iter()
+                        .take(8)
+                        .filter_map(|r| {
+                            self.row(r.other).map(|other| RelView {
+                                other,
+                                affinity: r.affinity,
+                                trust: r.trust,
+                            })
+                        })
+                        .collect()
+                },
+                causes: p.causes.clone(),
             });
         }
         let h = self.dead.get(&id)?;
@@ -190,6 +247,52 @@ impl Simulation {
             location: h.location,
             household_size: 0,
             pregnant_until: None,
+            occupation: None,
+            skill: pm(0),
+            reputation: 0,
+            needs: Vec::new(),
+            goals: Vec::new(),
+            activity: None,
+            tags: Vec::new(),
+            memories: Vec::new(),
+            relations: Vec::new(),
+            causes: h.causes.clone(),
         })
+    }
+
+    fn place_views(&self) -> Vec<PlaceView> {
+        self.places
+            .iter()
+            .enumerate()
+            .map(|(i, p)| PlaceView {
+                id: ie_types::LocationId(u16::try_from(i).unwrap_or(0)),
+                population: self.pop.get(i).copied().unwrap_or(0),
+                food: p.food,
+                food_price: p.price,
+                prosperity: p.prosperity,
+                modifiers: p
+                    .mods
+                    .iter()
+                    .filter(|(_, e)| *e > self.now.0)
+                    .map(|(s, _)| *s)
+                    .collect(),
+            })
+            .collect()
+    }
+
+    fn choice_prompts(&self) -> Vec<ChoicePrompt> {
+        self.pending
+            .iter()
+            .filter_map(|p| {
+                let def = self.content.storylets.get(usize::from(p.def))?;
+                Some(ChoicePrompt {
+                    instance: p.instance,
+                    storylet: p.def,
+                    who: p.a,
+                    other: p.b,
+                    options: def.choices.iter().map(|c| c.label.clone()).collect(),
+                })
+            })
+            .collect()
     }
 }

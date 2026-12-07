@@ -42,7 +42,7 @@ fn normalize(text: &str) -> String {
         .replace("\r\n", "\n")
 }
 
-fn parse_toml<T: DeserializeOwned>(
+pub(crate) fn parse_toml<T: DeserializeOwned>(
     file: &str,
     text: &str,
     errors: &mut Vec<ContentError>,
@@ -108,6 +108,13 @@ fn collect_dir(dir: &Path, total: &mut u64) -> Result<Files, ContentError> {
         "genes.toml",
         "locations.toml",
         "text/en.toml",
+        "text/id.toml",
+        "needs.toml",
+        "actions.toml",
+        "roles.toml",
+        "goals.toml",
+        "economy.toml",
+        "director.toml",
     ] {
         if let Some(t) = read(rel, total)? {
             files.insert(rel.to_owned(), t);
@@ -133,6 +140,22 @@ fn collect_dir(dir: &Path, total: &mut u64) -> Result<Files, ContentError> {
         names.truncate(MAX_NAME_FILES);
         for n in names {
             let rel = format!("names/{n}");
+            if let Some(t) = read(&rel, total)? {
+                files.insert(rel, t);
+            }
+        }
+    }
+    // storylets/*.toml
+    if let Ok(rd) = fs::read_dir(dir.join("storylets")) {
+        let mut names: Vec<String> = rd
+            .filter_map(Result::ok)
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n.ends_with(".toml"))
+            .collect();
+        names.sort();
+        names.truncate(MAX_NAME_FILES);
+        for n in names {
+            let rel = format!("storylets/{n}");
             if let Some(t) = read(&rel, total)? {
                 files.insert(rel, t);
             }
@@ -297,7 +320,12 @@ fn order_packs(
 }
 
 /// `pack:local` stays as is; a bare `local` gets the pack prefix. Ids are ASCII `[a-z0-9_]`.
-fn qualify(pack: &str, id: &str, file: &str, errors: &mut Vec<ContentError>) -> Option<String> {
+pub(crate) fn qualify(
+    pack: &str,
+    id: &str,
+    file: &str,
+    errors: &mut Vec<ContentError>,
+) -> Option<String> {
     let ok_part = |p: &str| {
         !p.is_empty()
             && p.len() <= 64
@@ -321,12 +349,12 @@ fn qualify(pack: &str, id: &str, file: &str, errors: &mut Vec<ContentError>) -> 
     full
 }
 
-fn local_part(full: &str) -> &str {
+pub(crate) fn local_part(full: &str) -> &str {
     full.split_once(':').map_or(full, |(_, l)| l)
 }
 
 /// Insert a definition, enforcing the no-silent-duplicates rule (docs/08 §1 step 3).
-fn insert_def<T>(
+pub(crate) fn insert_def<T>(
     map: &mut BTreeMap<String, (String, T)>,
     id: String,
     pack: &str,
@@ -353,7 +381,13 @@ fn insert_def<T>(
     }
 }
 
-fn duration(cal_days: u32, s: &str, file: &str, what: &str, errors: &mut Vec<ContentError>) -> u64 {
+pub(crate) fn duration(
+    cal_days: u32,
+    s: &str,
+    file: &str,
+    what: &str,
+    errors: &mut Vec<ContentError>,
+) -> u64 {
     match parse_duration(s, cal_days) {
         Ok(v) => v,
         Err(e) => {
@@ -366,7 +400,7 @@ fn duration(cal_days: u32, s: &str, file: &str, what: &str, errors: &mut Vec<Con
     }
 }
 
-fn prob(v: f64, file: &str, what: &str, errors: &mut Vec<ContentError>) -> f64 {
+pub(crate) fn prob(v: f64, file: &str, what: &str, errors: &mut Vec<ContentError>) -> f64 {
     if !(0.0..=1.0).contains(&v) || v.is_nan() {
         errors.push(ContentError::new(
             file,
@@ -377,7 +411,7 @@ fn prob(v: f64, file: &str, what: &str, errors: &mut Vec<ContentError>) -> f64 {
     v
 }
 
-fn positive(v: f64, file: &str, what: &str, errors: &mut Vec<ContentError>) -> f64 {
+pub(crate) fn positive(v: f64, file: &str, what: &str, errors: &mut Vec<ContentError>) -> f64 {
     if v.is_nan() || v < 0.0 || !v.is_finite() {
         errors.push(ContentError::new(
             file,
@@ -578,6 +612,12 @@ fn build(root: &str, sources: BTreeMap<String, Files>) -> Result<ContentDb, Cont
             childbirth_risk: prob(m.childbirth_risk, &file, "childbirth_risk", &mut errors),
         }
     });
+    let desire_src = fert_raw
+        .as_ref()
+        .map(|(file, f)| (file.clone(), f.desire.clone()));
+    let attraction_src = court_raw
+        .as_ref()
+        .map(|(file, c)| (file.clone(), c.attraction.clone()));
     let fertility = fert_raw.map(|(file, f)| {
         let mut curve = Vec::new();
         for (age, p) in &f.curve {
@@ -608,16 +648,10 @@ fn build(root: &str, sources: BTreeMap<String, Files>) -> Result<ContentDb, Cont
             ),
             twins_chance: prob(f.twins_chance, &file, "twins_chance", &mut errors),
             postpartum: duration(dpy, &f.postpartum, &file, "postpartum", &mut errors),
-            ideal_family_size: f.ideal_family_size,
-            over_ideal_factor: prob(f.over_ideal_factor, &file, "over_ideal_factor", &mut errors),
             carrying_capacity: f.carrying_capacity.max(1),
         }
     });
     let courtship = court_raw.map(|(file, c)| {
-        let interval = duration(dpy, &c.interval, &file, "interval", &mut errors);
-        if interval == 0 {
-            errors.push(ContentError::new(&file, "interval must be positive"));
-        }
         let residence = match c.residence.as_str() {
             "patrilocal" => Residence::Patrilocal,
             "matrilocal" => Residence::Matrilocal,
@@ -629,21 +663,15 @@ fn build(root: &str, sources: BTreeMap<String, Files>) -> Result<ContentDb, Cont
                 Residence::Patrilocal
             }
         };
-        if c.top_k == 0 || c.kinship_depth == 0 || c.kinship_depth > 12 {
+        if c.kinship_depth == 0 || c.kinship_depth > 12 {
             errors.push(ContentError::new(
                 &file,
-                "top_k must be at least 1 and kinship_depth between 1 and 12",
+                "kinship_depth must be between 1 and 12",
             ));
         }
         CourtshipDef {
-            interval: interval.max(1),
-            preferred_age_diff: c.preferred_age_diff,
-            age_penalty_per_year: c.age_penalty_per_year,
-            weight_age: c.weight_age,
-            weight_traits: c.weight_traits,
             min_attraction: c.min_attraction,
             success: prob(c.success, &file, "success", &mut errors),
-            top_k: c.top_k.max(1),
             taboo_kinship: prob(c.taboo_kinship, &file, "taboo_kinship", &mut errors),
             kinship_depth: c.kinship_depth.clamp(1, 12),
             remarry_delay: duration(dpy, &c.remarry_delay, &file, "remarry_delay", &mut errors),
@@ -928,6 +956,15 @@ fn build(root: &str, sources: BTreeMap<String, Files>) -> Result<ContentDb, Cont
     }
 
     let mut text_map = RawText::new();
+    let mut texts: BTreeMap<String, RawText> = BTreeMap::new();
+    for id in &order {
+        let Some(text) = sources.get(id).and_then(|f| f.get("text/id.toml")) else {
+            continue;
+        };
+        if let Some(t) = parse_toml::<RawText>(&format!("{id}:text/id.toml"), text, &mut errors) {
+            texts.entry("id".to_owned()).or_default().extend(t);
+        }
+    }
     for id in &order {
         let Some(text) = sources.get(id).and_then(|f| f.get("text/en.toml")) else {
             continue;
@@ -1010,8 +1047,33 @@ fn build(root: &str, sources: BTreeMap<String, Files>) -> Result<ContentDb, Cont
         return Err(ContentErrors(errors));
     };
 
+    // 6b. MVP2 content: needs, actions, roles, goals, storylets, director, economy.
+    let place_ids: Vec<String> = locations.iter().map(|l| l.id.clone()).collect();
+    let trait_ids: Vec<String> = traits.iter().map(|t| t.id.clone()).collect();
+    let extras = crate::mvp2::load(
+        &order,
+        &sources,
+        dpy,
+        &stages,
+        &place_ids,
+        &trait_ids,
+        attraction_src,
+        desire_src,
+        &mut errors,
+    );
+
     // 7. Text keys referenced by definitions must exist.
     let mut keys: Vec<&str> = vec![setup.name_key.as_str()];
+    keys.extend(extras.needs.iter().map(|x| x.label.as_str()));
+    keys.extend(extras.actions.iter().map(|x| x.label.as_str()));
+    keys.extend(extras.roles.iter().map(|x| x.label.as_str()));
+    keys.extend(extras.goals.iter().map(|x| x.label.as_str()));
+    for st in &extras.storylets {
+        if let Some((_, k)) = &st.chronicle {
+            keys.push(k.as_str());
+        }
+        keys.extend(st.choices.iter().map(|c| c.label.as_str()));
+    }
     keys.extend(stages.iter().map(|s| s.label.as_str()));
     keys.extend(genes.iter().map(|g| g.label.as_str()));
     keys.extend(traits.iter().map(|t| t.label.as_str()));
@@ -1046,6 +1108,22 @@ fn build(root: &str, sources: BTreeMap<String, Files>) -> Result<ContentDb, Cont
         names,
         locations,
         setup,
-        text: text_map,
+        text: text_map.clone(),
+        texts: {
+            let mut t = texts;
+            t.insert("en".to_owned(), text_map);
+            t
+        },
+        needs: extras.needs,
+        actions: extras.actions,
+        roles: extras.roles,
+        goals: extras.goals,
+        storylets: extras.storylets,
+        director: extras.director,
+        economy: extras.economy,
+        symbols: extras.symbols,
+        causes: extras.causes,
+        attraction: extras.attraction,
+        fertility_desire: extras.desire,
     })
 }

@@ -66,18 +66,20 @@ fn sources_from_repo() -> BTreeMap<String, BTreeMap<String, String>> {
     for pack in ["base", "napoleon"] {
         let dir = packs_dir().join(pack);
         let mut files = BTreeMap::new();
-        for rel in [
-            "pack.toml",
-            "calendar.toml",
-            "lifecycle.toml",
-            "genes.toml",
-            "locations.toml",
-            "setup.toml",
-            "text/en.toml",
-            "names/names.toml",
-        ] {
-            if let Ok(t) = std::fs::read_to_string(dir.join(rel)) {
-                files.insert(rel.to_owned(), t);
+        let mut stack = vec![dir.clone()];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).unwrap().flatten() {
+                let path = e.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if let Ok(t) = std::fs::read_to_string(&path) {
+                    let rel = path
+                        .strip_prefix(&dir)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    files.insert(rel, t);
+                }
             }
         }
         all.insert(pack.to_owned(), files);

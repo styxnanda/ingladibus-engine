@@ -12,12 +12,14 @@ publish = false
 
 [workspace.dependencies]
 ie-types = { path = "crates/ie-types" }
+ie-expr = { path = "crates/ie-expr" }
 ie-content = { path = "crates/ie-content" }
 ie-protocol = { path = "crates/ie-protocol" }
 ie-sim = { path = "crates/ie-sim" }
 ie-host = { path = "crates/ie-host" }
 ie-tui = { path = "crates/ie-tui" }
 ie-persist = { path = "crates/ie-persist" }
+ie-tales = { path = "crates/ie-tales" }
 cargo_metadata = "=0.23.1"
 arc-swap = "1.9.5"
 blake3 = "1.8.9"

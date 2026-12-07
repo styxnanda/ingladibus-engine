@@ -12,6 +12,6 @@ mod snapshot;
 mod store;
 
 pub use error::PersistError;
-pub use log::EventLog;
+pub use log::{EventLog, read_commands, read_legend};
 pub use snapshot::{SnapshotHeader, read_header, read_snapshot, write_snapshot};
 pub use store::{SAVE_FILE, WORLD_DB, WorldStore};

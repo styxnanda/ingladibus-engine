@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 ie-types.workspace = true
+ie-expr.workspace = true
 blake3.workspace = true
 semver.workspace = true
 serde.workspace = true

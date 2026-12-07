@@ -17,6 +17,5 @@ check_interval = "30d"
 pregnancy_duration = "270d"
 twins_chance = 0.012
 postpartum = "365d"
-ideal_family_size = 7
-over_ideal_factor = 0.3
+desire = "1 - clamp((count(self.children where it.alive) - 6) * 0.2, 0, 0.7)"
 carrying_capacity = 1200

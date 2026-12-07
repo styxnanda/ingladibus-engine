@@ -1,0 +1,113 @@
+# Generic actions every pack gets. Durations are days because decisions are made per few days.
+
+[[action]]
+id = "rest"
+duration = "3d"
+need_effects = { fatigue = -520 }
+tags = ["rest"]
+weight = 1.6
+[[action.consideration]]
+input = "self.need('fatigue')"
+label = "tired"
+curve = { type = "quadratic", exp = 3, slope = 1.8, offset = 0.03 }
+
+[[action]]
+id = "idle"
+duration = "4d"
+need_effects = { fatigue = -300, boredom = 80 }
+weight = 0.8
+tags = ["idle"]
+[[action.consideration]]
+input = "0.5"
+label = "nothing better to do"
+curve = { type = "linear", slope = 0.5, offset = 0.0 }
+
+[[action]]
+id = "work"
+duration = "10d"
+behavior = "work"
+requires = "self.employed and self.can_work and self.need('fatigue') < 0.9"
+need_effects = { fatigue = 400, boredom = -150 }
+tags = ["work"]
+weight = 1.1
+[[action.consideration]]
+input = "1 - self.need('fatigue')"
+label = "rested"
+curve = { type = "quadratic", exp = 2, slope = 1.0, offset = 0.05 }
+[[action.consideration]]
+input = "1 - clamp(self.money / 20000, 0, 1)"
+label = "needs money"
+curve = { type = "linear", slope = 0.6, offset = 0.4 }
+[[action.consideration]]
+input = "self.trait('ambition')"
+label = "ambition"
+curve = { type = "linear", slope = 0.5, offset = 0.5 }
+
+[[action]]
+id = "socialize"
+duration = "4d"
+behavior = "socialize"
+target = "person"
+requires = "target.alive and target.age >= 14 and self.same_place(target)"
+need_effects = { loneliness = -450, boredom = -250 }
+tags = ["social"]
+[[action.consideration]]
+input = "self.need('loneliness')"
+label = "lonely"
+curve = { type = "quadratic", exp = 2, slope = 1.0, offset = 0.1 }
+[[action.consideration]]
+input = "self.trait('sociability')"
+label = "sociable"
+curve = { type = "linear", slope = 0.5, offset = 0.5 }
+[[action.consideration]]
+input = "target.rel(self).familiarity + clamp(self.rel(target).affinity, 0, 1)"
+label = "knows or likes them"
+curve = { type = "linear", slope = 0.5, offset = 0.5 }
+
+[[action]]
+id = "court"
+duration = "5d"
+behavior = "court"
+target = "person"
+requires = "self.single and self.can_court and not self.has_tag('mourning') and target.single and target.can_court and target.sex != self.sex and self.same_place(target)"
+need_effects = { loneliness = -300, boredom = -150 }
+tags = ["social", "romance"]
+weight = 1.1
+[[action.consideration]]
+input = "self.need('loneliness')"
+label = "lonely"
+curve = { type = "quadratic", exp = 2, slope = 1.0, offset = 0.3 }
+[[action.consideration]]
+input = "target.rel(self).affinity * 0.5 + 0.5"
+label = "they like me"
+curve = { type = "linear", slope = 0.8, offset = 0.2 }
+
+[[action]]
+id = "care_for_child"
+duration = "4d"
+behavior = "care"
+requires = "count(self.children where it.age < 5) > 0 and self.need('fatigue') < 0.8"
+need_effects = { fatigue = 100, boredom = -70 }
+tags = ["care"]
+weight = 1.2
+[[action.consideration]]
+input = "count(self.children where it.age < 5) / 3"
+label = "little children at home"
+curve = { type = "linear", slope = 0.7, offset = 0.3 }
+
+[[action]]
+id = "travel"
+duration = "6d"
+behavior = "travel"
+requires = "self.can_court and self.single and self.age > 18 and self.need('fatigue') < 0.7"
+need_effects = { boredom = -500, fatigue = 120 }
+tags = ["travel"]
+weight = 0.15
+[[action.consideration]]
+input = "self.need('boredom')"
+label = "restless"
+curve = { type = "quadratic", exp = 2, slope = 1.0, offset = 0.0 }
+[[action.consideration]]
+input = "self.trait('ambition') + self.trait('courage')"
+label = "ambitious and bold"
+curve = { type = "linear", slope = 0.5, offset = 0.0 }

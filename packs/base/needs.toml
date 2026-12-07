@@ -1,0 +1,31 @@
+# Needs are pressures: 0 is content, 1000 is desperate. They grow lazily (docs/04 §2).
+
+[[need]]
+id = "fatigue"
+start = 200
+rate = 8            # pressure per day
+urgent = 750
+critical = 950
+damage = 4          # health lost per day while critical, in permille
+
+[[need]]
+id = "loneliness"
+start = 300
+rate = 30
+urgent = 800
+critical = 980
+
+[[need]]
+id = "boredom"
+start = 300
+rate = 18
+urgent = 850
+critical = 990
+
+[[need]]
+id = "hunger"       # set each month from what the household could afford to eat
+start = 0
+rate = 0
+urgent = 600
+critical = 900
+damage = 14

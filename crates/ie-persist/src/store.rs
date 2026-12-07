@@ -73,4 +73,11 @@ impl Persistence for WorldStore {
     fn finish(&mut self) {
         self.log.finish();
     }
+
+    fn legend(&mut self, person: ie_types::PersonId) -> Vec<DomainEvent> {
+        if self.log.flush().is_err() {
+            return Vec::new();
+        }
+        crate::read_legend(&self.dir.join(WORLD_DB), person, 300)
+    }
 }

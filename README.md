@@ -23,7 +23,7 @@ Ingladibus Engine is built in three stages (MVP1 to MVP3, 23 milestones in all).
 | Stage | Milestones | State |
 |---|---|---|
 | MVP1 | M1.1 to M1.6 | Built: a village of nobles lives, pairs, reproduces and dies for 300+ years in a terminal UI, with save, load and replay. Awaiting playtest. |
-| MVP2 | M2.1 to M2.8 | Not started |
+| MVP2 | M2.1 to M2.8 | Built: needs, goals, storylets, a drama director, explainable deaths and partnerships, possession, Tales world reports (English and Indonesian). Awaiting playtest. |
 | MVP3 | M3.1 to M3.9 | Not started |
 
 Roughly 6 of 23 milestones are built. The detailed plan is in [docs/14-roadmap.md](docs/14-roadmap.md) and the current slice is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).

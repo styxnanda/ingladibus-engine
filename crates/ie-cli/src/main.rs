@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 use ie_content::ContentDb;
-use ie_persist::{SAVE_FILE, WorldStore, read_header, write_snapshot};
+use ie_persist::{SAVE_FILE, WorldStore, read_header};
 use ie_protocol::TextBundle;
 use ie_sim::{Simulation, Unlimited};
 use ie_types::{PersonId, SimTime, paths::ie_paths, sanitize_filename};
@@ -18,6 +18,9 @@ struct Cli {
     /// Use this directory for saves, config and logs (also: the IE_HOME variable).
     #[arg(long, global = true)]
     home: Option<PathBuf>,
+    /// Language of display text and reports (`en`, `id`).
+    #[arg(long, global = true, default_value = "en")]
+    lang: String,
     #[command(subcommand)]
     command: Cmd,
 }
@@ -81,6 +84,41 @@ enum Cmd {
         #[arg(long)]
         verify: bool,
     },
+    /// Print the expression language's built-in functions as Markdown.
+    Docs {
+        /// What to document (`builtins`).
+        topic: String,
+    },
+    /// Run a world and print why one person decided what they did, month by month.
+    Trace {
+        /// Pack directory.
+        #[arg(long, default_value = "packs/napoleon")]
+        pack: PathBuf,
+        /// World seed.
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        /// Person number.
+        #[arg(long)]
+        person: u64,
+        /// Years to follow them.
+        #[arg(long, default_value_t = 2)]
+        years: u32,
+    },
+    /// Write a Markdown report of a saved world from its event database.
+    Tales {
+        /// Pack directory.
+        #[arg(long, default_value = "packs/napoleon")]
+        pack: PathBuf,
+        /// Save directory (holding `world.db`).
+        #[arg(long)]
+        save: PathBuf,
+        /// The world report (the only kind in this version).
+        #[arg(long)]
+        world: bool,
+        /// Write here instead of standard output.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Print one person (living or dead) from a save as TOML.
     Inspect {
         /// Pack directory.
@@ -102,8 +140,15 @@ fn load(pack: &Path) -> Result<Arc<ContentDb>, String> {
 }
 
 /// Display text for the terminal client, resolved from the pack's text table.
-fn text_bundle(db: &ContentDb) -> TextBundle {
-    let t = |key: &str| db.text(key).unwrap_or(key).to_string();
+fn text_bundle(db: &ContentDb, lang: &str) -> TextBundle {
+    let table = {
+        let mut m = db.text.clone();
+        if let Some(over) = db.texts.get(lang) {
+            m.extend(over.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        m
+    };
+    let t = |key: &str| table.get(key).map_or(key, String::as_str).to_string();
     TextBundle {
         world_name: t(&db.setup.name_key),
         days_per_year: db.calendar.days_per_year(),
@@ -112,7 +157,28 @@ fn text_bundle(db: &ContentDb) -> TextBundle {
         traits: db.traits.iter().map(|x| t(&x.label)).collect(),
         genes: db.genes.iter().map(|x| t(&x.label)).collect(),
         locations: db.locations.iter().map(|x| t(&x.label)).collect(),
-        text: db.text.clone(),
+        symbols: (0..db.symbols.len())
+            .map(|i| db.symbols.name(u32::try_from(i).unwrap_or(0)).to_string())
+            .collect(),
+        needs: db.needs.iter().map(|x| t(&x.label)).collect(),
+        actions: db.actions.iter().map(|x| t(&x.label)).collect(),
+        goals: db.goals.iter().map(|x| t(&x.label)).collect(),
+        roles: db.roles.iter().map(|x| t(&x.label)).collect(),
+        storylets: db
+            .storylets
+            .iter()
+            .map(|x| match &x.chronicle {
+                Some((_, key)) => t(key),
+                None => String::new(),
+            })
+            .collect(),
+        causes: db
+            .causes
+            .iter()
+            .map(|c| t(&format!("text.cause.{c}")))
+            .map(|x| x.strip_prefix("text.cause.").unwrap_or(&x).to_string())
+            .collect(),
+        text: table.clone(),
     }
 }
 
@@ -126,6 +192,7 @@ fn default_save_dir(home: Option<&Path>, db: &ContentDb, seed: u64) -> Result<Pa
 }
 
 fn play(
+    lang: &str,
     home: Option<&Path>,
     pack: &Path,
     seed: u64,
@@ -133,7 +200,7 @@ fn play(
     load_save: bool,
 ) -> Result<(), String> {
     let db = load(pack)?;
-    let text = text_bundle(&db);
+    let text = text_bundle(&db, lang);
     let dir = match save_dir {
         Some(d) => d,
         None => default_save_dir(home, &db, seed)?,
@@ -179,12 +246,20 @@ fn headless(
     let tpy = db.calendar.ticks_per_year();
     let mut sim = Simulation::new(Arc::clone(&db), seed).map_err(|e| e.to_string())?;
     let start = sim.now();
+    let mut store = match save_dir {
+        Some(d) => Some(WorldStore::create(d, &sim).map_err(|e| e.to_string())?),
+        None => None,
+    };
     let mut csv = String::from(
         "year,population,children,partnered,households,births,deaths,mean_age,max_generation,money_gini\n",
     );
     for y in 1..=years {
         let (born0, died0) = (sim.stats().total_born, sim.stats().total_died);
         sim.advance(start.saturating_add(u64::from(y) * tpy), &mut Unlimited);
+        if let Some(st) = store.as_mut() {
+            use ie_host::Persistence as _;
+            st.record_events(&sim.drain_events());
+        }
         if check {
             let problems = sim.check_invariants();
             if let Some(first) = problems.first() {
@@ -240,9 +315,10 @@ fn headless(
         std::fs::write(r, csv).map_err(|e| format!("cannot write {}: {e}", r.display()))?;
         println!("report written to {}", r.display());
     }
-    if let Some(d) = save_dir {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        write_snapshot(&d.join(SAVE_FILE), &sim).map_err(|e| e.to_string())?;
+    if let (Some(d), Some(st)) = (save_dir, store.as_mut()) {
+        use ie_host::Persistence as _;
+        st.save(&sim)?;
+        st.finish();
         println!("world saved to {}", d.display());
     }
     Ok(())
@@ -271,7 +347,29 @@ fn replay(pack: &Path, save: &Path, to_year: Option<u32>, verify: bool) -> Resul
     let header = read_header(&file).map_err(|e| e.to_string())?;
     let mut saved = ie_persist::read_snapshot(&file, Arc::clone(&db)).map_err(|e| e.to_string())?;
     let mut rebuilt = Simulation::new(Arc::clone(&db), header.seed).map_err(|e| e.to_string())?;
+    let journal: Vec<(SimTime, ie_protocol::Command)> =
+        ie_persist::read_commands(&save.join(ie_persist::WORLD_DB))
+            .into_iter()
+            .filter(|(t, c)| {
+                *t <= header.now
+                    && matches!(
+                        c,
+                        ie_protocol::Command::Watch(_)
+                            | ie_protocol::Command::Unwatch(_)
+                            | ie_protocol::Command::Possess(_)
+                            | ie_protocol::Command::ChooseStoryletOption { .. }
+                            | ie_protocol::Command::Nudge { .. }
+                    )
+            })
+            .collect();
+    for (t, c) in &journal {
+        rebuilt.advance(*t, &mut Unlimited);
+        rebuilt.apply(c);
+    }
     rebuilt.advance(header.now, &mut Unlimited);
+    if !journal.is_empty() {
+        println!("applied {} journaled commands", journal.len());
+    }
     let year = db.calendar.date(header.now).year;
     println!(
         "save: seed {}, year {year}, state {}",
@@ -300,9 +398,9 @@ fn replay(pack: &Path, save: &Path, to_year: Option<u32>, verify: bool) -> Resul
     Ok(())
 }
 
-fn inspect(pack: &Path, save: &Path, person: u64) -> Result<(), String> {
+fn inspect(pack: &Path, save: &Path, person: u64, lang: &str) -> Result<(), String> {
     let db = load(pack)?;
-    let text = text_bundle(&db);
+    let text = text_bundle(&db, lang);
     let sim = ie_persist::read_snapshot(&save.join(SAVE_FILE), Arc::clone(&db))
         .map_err(|e| e.to_string())?;
     let id = PersonId(person);
@@ -402,6 +500,102 @@ fn inspect(pack: &Path, save: &Path, person: u64) -> Result<(), String> {
     Ok(())
 }
 
+fn docs(topic: &str) -> Result<(), String> {
+    match topic {
+        "builtins" => {
+            print!("{}", ie_expr::markdown_docs());
+            Ok(())
+        }
+        other => Err(format!("unknown topic {other:?} (try: builtins)")),
+    }
+}
+
+fn trace(pack: &Path, seed: u64, person: u64, years: u32, lang: &str) -> Result<(), String> {
+    use ie_protocol::{Command, View, ViewRequest};
+    let db = load(pack)?;
+    let text = text_bundle(&db, lang);
+    let tpy = db.calendar.ticks_per_year();
+    let mut sim = Simulation::new(Arc::clone(&db), seed).map_err(|e| e.to_string())?;
+    let id = PersonId(person);
+    if sim.person(id).is_none() {
+        return Err(format!(
+            "no living person {person} at the start of this world"
+        ));
+    }
+    sim.apply(&Command::Watch(id));
+    let start = sim.now();
+    let step = tpy / 12;
+    let mut last: Option<SimTime> = None;
+    for m in 1..=u64::from(years) * 12 {
+        sim.advance(start.saturating_add(m * step), &mut Unlimited);
+        let View::Explain(Some(e)) = sim.build_view(&ViewRequest::Explain(id)) else {
+            if sim.person(id).is_none() {
+                println!("{} has died.", person);
+                break;
+            }
+            continue;
+        };
+        if last == Some(e.time) {
+            continue;
+        }
+        last = Some(e.time);
+        let d = db.calendar.date(e.time);
+        println!(
+            "--- Y{} {:02}-{:02}{}",
+            d.year,
+            d.month,
+            d.day,
+            if e.recomputed { " (recomputed)" } else { "" }
+        );
+        for (i, o) in e.options.iter().take(4).enumerate() {
+            let mark = if e.chosen == Some(i) { ">" } else { " " };
+            let name = text
+                .actions
+                .get(usize::from(o.action))
+                .map_or("?", String::as_str);
+            println!(
+                "{mark} {name:<22} score {:>4} bonus {:>+5}",
+                o.score, o.bonus
+            );
+            for (label, raw, out) in &o.factors {
+                println!("      {label:<26} input {raw:>5} -> {out:>5}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn tales(
+    pack: &Path,
+    save: &Path,
+    world: bool,
+    out: Option<&Path>,
+    lang: &str,
+) -> Result<(), String> {
+    if !world {
+        return Err("choose a report: --world".into());
+    }
+    let db = load(pack)?;
+    let text = text_bundle(&db, lang);
+    let report = ie_tales::world_report(
+        &save.join(ie_persist::WORLD_DB),
+        &text,
+        &ie_tales::TalesOptions::default(),
+    )
+    .map_err(|e| e.to_string())?;
+    match out {
+        Some(p) => {
+            if let Some(parent) = p.parent().filter(|x| !x.as_os_str().is_empty()) {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(p, report).map_err(|e| format!("cannot write {}: {e}", p.display()))?;
+            println!("report written to {}", p.display());
+        }
+        None => print!("{report}"),
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let home = cli.home.as_deref();
@@ -411,7 +605,7 @@ fn main() -> ExitCode {
             seed,
             save_dir,
             load,
-        } => play(home, pack, *seed, save_dir.clone(), *load),
+        } => play(&cli.lang, home, pack, *seed, save_dir.clone(), *load),
         Cmd::Headless {
             pack,
             seed,
@@ -434,7 +628,20 @@ fn main() -> ExitCode {
             to_year,
             verify,
         } => replay(pack, save, *to_year, *verify),
-        Cmd::Inspect { pack, save, person } => inspect(pack, save, *person),
+        Cmd::Inspect { pack, save, person } => inspect(pack, save, *person, &cli.lang),
+        Cmd::Docs { topic } => docs(topic),
+        Cmd::Trace {
+            pack,
+            seed,
+            person,
+            years,
+        } => trace(pack, *seed, *person, *years, &cli.lang),
+        Cmd::Tales {
+            pack,
+            save,
+            world,
+            out,
+        } => tales(pack, save, *world, out.as_deref(), &cli.lang),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
