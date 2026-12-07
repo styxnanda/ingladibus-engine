@@ -341,7 +341,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn sim() -> Simulation {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/hamlet");
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/napoleon");
         Simulation::new(Arc::new(ie_content::load_pack(&dir).unwrap()), 1).unwrap()
     }
 

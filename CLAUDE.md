@@ -47,7 +47,7 @@ You are helping build IE, a deterministic life-simulation engine in Rust. The de
 ## Naming conventions
 
 - Crates: `ie-<name>`. Modules: snake_case. Types: `PascalCase`. IDs are newtypes: `PersonId(u64)`.
-- Content IDs in packs are namespaced strings: `base:hunger`, `hamlet:blacksmith`.
+- Content IDs in packs are namespaced strings: `base:hunger`, `napoleon:duelist`.
 - Events in the protocol are past tense: `Born`, `Died`, `Partnered`. Commands are imperative: `Pause`, `SetSpeed`.
 
 ## Cross-platform rules (see `docs/16-cross-platform.md`)
@@ -64,9 +64,9 @@ IE must build, run and produce identical results on Windows, macOS (arm64 and x6
 ## Running the project (PowerShell on Windows; bash/zsh equivalents are in `docs/16-cross-platform.md` §9)
 
 ```powershell
-cargo run -p ie-cli -- play --pack packs/hamlet --seed 42          # terminal UI
-cargo run -p ie-cli --release -- headless --pack packs/hamlet --seed 42 --years 300 --report out\run42.csv
-cargo run -p ie-cli -- validate --pack packs/hamlet               # content validation
+cargo run -p ie-cli -- play --pack packs/napoleon --seed 42          # terminal UI
+cargo run -p ie-cli --release -- headless --pack packs/napoleon --seed 42 --years 300 --report out\run42.csv
+cargo run -p ie-cli -- validate --pack packs/napoleon               # content validation
 cargo run -p ie-cli -- replay --save saves\world.iesave --to-year 120 --verify
 ```
 

@@ -27,7 +27,7 @@ enum Cmd {
     /// Run the simulation in the terminal UI.
     Play {
         /// Pack directory.
-        #[arg(long, default_value = "packs/hamlet")]
+        #[arg(long, default_value = "packs/napoleon")]
         pack: PathBuf,
         /// World seed.
         #[arg(long, default_value_t = 42)]
@@ -42,7 +42,7 @@ enum Cmd {
     /// Run without a UI and write yearly statistics.
     Headless {
         /// Pack directory.
-        #[arg(long, default_value = "packs/hamlet")]
+        #[arg(long, default_value = "packs/napoleon")]
         pack: PathBuf,
         /// World seed.
         #[arg(long, default_value_t = 42)]
@@ -69,7 +69,7 @@ enum Cmd {
     /// Rebuild a saved world from its seed and compare hashes.
     Replay {
         /// Pack directory.
-        #[arg(long, default_value = "packs/hamlet")]
+        #[arg(long, default_value = "packs/napoleon")]
         pack: PathBuf,
         /// Save directory.
         #[arg(long)]
@@ -84,7 +84,7 @@ enum Cmd {
     /// Print one person (living or dead) from a save as TOML.
     Inspect {
         /// Pack directory.
-        #[arg(long, default_value = "packs/hamlet")]
+        #[arg(long, default_value = "packs/napoleon")]
         pack: PathBuf,
         /// Save directory.
         #[arg(long)]
